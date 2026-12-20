@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reading Manager — Alumno</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell" style="grid-template-columns: 1fr;">
+    <div class="main-wrap">
+      <header class="topbar">
+        <h1 id="reading-title">Cargando lectura...</h1>
+        <span id="reading-status" class="badge">...</span>
+      </header>
+
+      <main class="content-grid" style="grid-template-columns: 1fr; max-width: 860px; margin: 0 auto; width: 100%;">
+        <section class="center-col">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Texto de lectura</h2>
+            </div>
+            <p id="reading-text" class="empty">Cargando contenido...</p>
+            <p id="status-alert" class="msg err" style="display: none;"></p>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Enviar entrega</h2>
+            </div>
+            <form id="entrega-form" class="form-grid">
+              <div class="field">
+                <label for="alumnoNombre">Tu nombre</label>
+                <input type="text" id="alumnoNombre" required placeholder="Ej: Sofía López" />
+              </div>
+
+              <div class="field">
+                <label for="grupoId">ID Grupo</label>
+                <input type="number" id="grupoId" required min="1" value="1" />
+              </div>
+
+              <div class="field full">
+                <label for="codigoConsultaHash">Código de consulta (guárdalo)</label>
+                <input type="text" id="codigoConsultaHash" required placeholder="Ej: SOFIA-01" />
+              </div>
+
+              <div class="field full">
+                <div id="preguntas-container" class="list"></div>
+              </div>
+
+              <div class="field full">
+                <button id="btn-submit-entrega" type="submit" class="btn-primary">Enviar entrega</button>
+                <p id="entrega-msg" class="msg"></p>
+              </div>
+            </form>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Consultar mi entrega</h2>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <input type="text" id="consulta-codigo" placeholder="Tu código de consulta" style="flex: 1; min-width: 200px;" />
+              <button id="btn-consultar" type="button" class="btn-ghost">Consultar</button>
+            </div>
+            <p id="consulta-msg" class="msg" style="margin-top: 10px;"></p>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get("token");
+
+    const titleEl = document.getElementById("reading-title");
+    const statusEl = document.getElementById("reading-status");
+    const textEl = document.getElementById("reading-text");
+    const alertEl = document.getElementById("status-alert");
+    const preguntasContainer = document.getElementById("preguntas-container");
+    const form = document.getElementById("entrega-form");
+    const submitBtn = document.getElementById("btn-submit-entrega");
+    const entregaMsg = document.getElementById("entrega-msg");
+    const consultaInput = document.getElementById("consulta-codigo");
+    const consultaBtn = document.getElementById("btn-consultar");
+    const consultaMsg = document.getElementById("consulta-msg");
+
+    let currentReading = null;
+    let currentPreguntas = [];
+
+    function escapeHtml(text) {
+      return String(text ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    }
+
+    function setBlocked(reason) {
+      submitBtn.disabled = true;
+      alertEl.textContent = reason;
+      alertEl.style.display = "";
+    }
+
+    function renderPreguntas(preguntas) {
+      if (!preguntas.length) {
+        preguntasContainer.innerHTML = `<p class="empty">Esta lectura no tiene preguntas.</p>`;
+        return;
+      }
+
+      preguntasContainer.innerHTML = preguntas
+        .map((p, idx) => {
+          const isAbierta = String(p.tipo || "").toUpperCase() === "ABIERTA";
+          const opcionesHtml = isAbierta
+            ? `<textarea class="resp-abierta" data-pregunta-id="${escapeHtml(p.id)}" rows="3" placeholder="Escribe tu respuesta..."></textarea>`
+            : (p.opciones || [])
+                .map(
+                  (op) => `
+                  <label style="display:flex; gap:8px; align-items:center; margin-bottom:6px;">
+                    <input type="radio" name="preg_${escapeHtml(p.id)}" value="${escapeHtml(op.id)}" />
+                    <span>${escapeHtml(op.texto)}</span>
+                  </label>
+                `
+                )
+                .join("");
+
+          return `
+            <article class="reading-item">
+              <header style="margin-bottom:8px;">
+                <h3>${idx + 1}. ${escapeHtml(p.enunciado)}</h3>
+                <span class="badge">${escapeHtml(p.tipo || "TEST")}</span>
+              </header>
+              ${opcionesHtml}
+            </article>
+          `;
+        })
+        .join("");
+    }
+
+    async function init() {
+      if (!token) {
+        titleEl.textContent = "Falta el token del QR";
+        statusEl.textContent = "SIN TOKEN";
+        textEl.textContent = "Abre este enlace desde el QR de tu profesor.";
+        setBlocked("No se puede enviar sin un token válido.");
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/readings/qr/${encodeURIComponent(token)}`);
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error || `No se encontró la lectura (${res.status})`);
+        }
+
+        currentReading = await res.json();
+        titleEl.textContent = currentReading.titulo || "Lectura";
+        statusEl.textContent = currentReading.estado || "DRAFT";
+        textEl.textContent = currentReading.textoIngles || "";
+
+        if (currentReading.estado !== "PUBLISHED") {
+          setBlocked(`Lectura no disponible (estado: ${currentReading.estado}).`);
+        }
+
+        const pRes = await fetch(`/api/readings/${currentReading.id}/preguntas`);
+        currentPreguntas = pRes.ok ? await pRes.json() : [];
+        renderPreguntas(currentPreguntas);
+      } catch (err) {
+        titleEl.textContent = "Error al cargar";
+        statusEl.textContent = "ERROR";
+        textEl.textContent = err.message;
+        setBlocked(err.message);
+      }
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      entregaMsg.textContent = "";
+      entregaMsg.className = "msg";
+
+      if (!currentReading || currentReading.estado !== "PUBLISHED") {
+        setBlocked(`Lectura no disponible (estado: ${currentReading?.estado || "NO PUBLICADA"}).`);
+        return;
+      }
+
+      const respuestas = currentPreguntas.map((p) => {
+        const isAbierta = String(p.tipo || "").toUpperCase() === "ABIERTA";
+        if (isAbierta) {
+          const ta = preguntasContainer.querySelector(`.resp-abierta[data-pregunta-id="${p.id}"]`);
+          return {
+            preguntaId: p.id,
+            opcionId: null,
+            respuestaTexto: ta ? ta.value.trim() : "",
+          };
+        }
+        const checked = preguntasContainer.querySelector(`input[name="preg_${p.id}"]:checked`);
+        return {
+          preguntaId: p.id,
+          opcionId: checked ? Number(checked.value) : null,
+          respuestaTexto: null,
+        };
+      });
+
+      const codigo = document.getElementById("codigoConsultaHash").value.trim();
+      const payload = {
+        readingId: currentReading.id,
+        grupoId: Number(document.getElementById("grupoId").value),
+        alumnoNombre: document.getElementById("alumnoNombre").value.trim(),
+        codigoConsultaHash: codigo,
+        numeroIntento: 1,
+        respuestas,
+      };
+
+      submitBtn.disabled = true;
+      try {
+        const res = await fetch("/api/entregas", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error || `HTTP ${res.status}`);
+        }
+
+        const creada = await res.json();
+        consultaInput.value = codigo;
+        entregaMsg.textContent = `Entrega enviada (#${creada.id}). Código: ${creada.codigoConsultaHash}`;
+        entregaMsg.className = "msg ok";
+      } catch (err) {
+        entregaMsg.textContent = err.message;
+        entregaMsg.className = "msg err";
+        submitBtn.disabled = false;
+      }
+    });
+
+    consultaBtn.addEventListener("click", async () => {
+      const codigo = consultaInput.value.trim();
+      consultaMsg.textContent = "";
+      consultaMsg.className = "msg";
+      if (!codigo) return;
+
+      try {
+        const res = await fetch(`/api/entregas/codigo/${encodeURIComponent(codigo)}`);
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error || "Entrega no encontrada");
+        }
+        const entrega = await res.json();
+        const rRes = await fetch(`/api/entregas/${entrega.id}/resumen`);
+        if (!rRes.ok) {
+          consultaMsg.textContent = `Entrega de ${entrega.alumnoNombre} registrada (intento ${entrega.numeroIntento}).`;
+          consultaMsg.className = "msg ok";
+          return;
+        }
+        const resumen = await rRes.json();
+        consultaMsg.textContent = `${entrega.alumnoNombre}: ${resumen.puntuacionObtenida}/${resumen.puntuacionMaxima} pts · Pendientes revisión: ${resumen.pendientesRevision}`;
+        consultaMsg.className = "msg ok";
+      } catch (err) {
+        consultaMsg.textContent = err.message;
+        consultaMsg.className = "msg err";
+      }
+    });
+
+    init();
+  </script>
+</body>
+</html>
