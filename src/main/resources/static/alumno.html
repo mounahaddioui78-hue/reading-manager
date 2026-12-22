@@ -36,14 +36,19 @@
               <h2>Submit attempt</h2>
             </div>
             <form id="entrega-form" class="form-grid">
-              <div class="field full">
-                <label for="grupoId">Group ID</label>
-                <input type="number" id="grupoId" required min="1" value="1" />
+              <div class="field full" id="group-row">
+                <label id="group-label" for="grupoSelect">Group</label>
+                <p id="group-badge" class="muted-link" style="display: none; margin: 0;"></p>
+                <select id="grupoSelect" style="display: none;">
+                  <option value="">Default group</option>
+                </select>
+                <input type="hidden" id="grupoId" />
+                <input type="hidden" id="grupoCode" />
               </div>
 
               <div class="field full">
                 <label for="codigoConsultaHash">Receipt / lookup code (save it)</label>
-                <input type="text" id="codigoConsultaHash" required placeholder="e.g. GRP1-A01" />
+                <input type="text" id="codigoConsultaHash" required placeholder="e.g. GRP-A01" />
               </div>
 
               <div class="field full">
@@ -75,28 +80,30 @@
   <script>
     const params = new URLSearchParams(window.location.search);
     const token = params.get("token");
-    const urlGroupId =
+    const urlGroup = (
       params.get("groupId") ||
       params.get("course") ||
       params.get("curso") ||
-      params.get("grupo");
+      params.get("grupo") ||
+      ""
+    ).trim();
 
     const titleEl = document.getElementById("reading-title");
     const statusEl = document.getElementById("reading-status");
     const textEl = document.getElementById("reading-text");
     const alertEl = document.getElementById("status-alert");
     const preguntasContainer = document.getElementById("preguntas-container");
+    const groupRow = document.getElementById("group-row");
+    const groupBadge = document.getElementById("group-badge");
+    const grupoSelect = document.getElementById("grupoSelect");
     const grupoIdInput = document.getElementById("grupoId");
+    const grupoCodeInput = document.getElementById("grupoCode");
     const form = document.getElementById("entrega-form");
     const submitBtn = document.getElementById("btn-submit-entrega");
     const entregaMsg = document.getElementById("entrega-msg");
     const consultaInput = document.getElementById("consulta-codigo");
     const consultaBtn = document.getElementById("btn-consultar");
     const consultaMsg = document.getElementById("consulta-msg");
-
-    if (urlGroupId && /^\d+$/.test(urlGroupId.trim())) {
-      grupoIdInput.value = urlGroupId.trim();
-    }
 
     let currentReading = null;
     let currentPreguntas = [];
@@ -114,6 +121,55 @@
       submitBtn.disabled = true;
       alertEl.textContent = reason;
       alertEl.style.display = "";
+    }
+
+    function setLockedGroup(labelText, numericId = "", code = "") {
+      grupoIdInput.value = numericId;
+      grupoCodeInput.value = code;
+      grupoSelect.style.display = "none";
+      groupBadge.textContent = `Assigned by QR: ${labelText}`;
+      groupBadge.style.display = "";
+    }
+
+    async function resolveGroup() {
+      if (urlGroup) {
+        if (/^\d+$/.test(urlGroup)) {
+          setLockedGroup(`Group #${urlGroup}`, urlGroup, "");
+        } else {
+          setLockedGroup(urlGroup, "", urlGroup);
+        }
+        return;
+      }
+
+      // If reading already carries a group reference from backend
+      const readingGroupId = currentReading?.grupoId ?? currentReading?.cursoId;
+      if (readingGroupId) {
+        setLockedGroup(`Group #${readingGroupId}`, String(readingGroupId), "");
+        return;
+      }
+
+      // Fallback: load available group names (never raw ID guessing)
+      try {
+        const res = await fetch("/api/grupos");
+        if (res.ok) {
+          const groups = await res.json();
+          if (Array.isArray(groups) && groups.length) {
+            grupoSelect.innerHTML = groups
+              .map(
+                (g) =>
+                  `<option value="${escapeHtml(g.id)}">${escapeHtml(g.nombre || g.name || `Group ${g.id}`)}</option>`
+              )
+              .join("");
+            grupoSelect.style.display = "";
+            return;
+          }
+        }
+      } catch {
+        // Ignore if endpoint is not available
+      }
+
+      // No group exposed to student: backend can resolve default group from token/reading
+      groupRow.style.display = "none";
     }
 
     function renderPreguntas(preguntas) {
@@ -172,6 +228,8 @@
         statusEl.textContent = currentReading.estado || "DRAFT";
         textEl.textContent = currentReading.textoIngles || "";
 
+        await resolveGroup();
+
         if (currentReading.estado !== "PUBLISHED") {
           setBlocked(`Reading unavailable (status: ${currentReading.estado}).`);
         }
@@ -215,12 +273,19 @@
         };
       });
 
-      const groupIdNum = Number(grupoIdInput.value);
+      const selectedGroupId =
+        grupoIdInput.value ||
+        (grupoSelect.style.display !== "none" ? grupoSelect.value : "");
+      const groupIdNum = selectedGroupId && /^\d+$/.test(selectedGroupId) ? Number(selectedGroupId) : null;
+      const groupCode = grupoCodeInput.value || (!groupIdNum && selectedGroupId ? selectedGroupId : null);
       const codigo = document.getElementById("codigoConsultaHash").value.trim();
+
       const payload = {
         readingId: currentReading.id,
+        tokenQr: token,
         grupoId: groupIdNum,
-        alumnoNombre: `GROUP-${groupIdNum}`,
+        grupoCodigo: groupCode,
+        alumnoNombre: groupIdNum ? `GROUP-${groupIdNum}` : (groupCode ? `GROUP-${groupCode}` : "QR-GROUP"),
         codigoConsultaHash: codigo,
         numeroIntento: 1,
         respuestas,
@@ -241,7 +306,8 @@
 
         const creada = await res.json();
         consultaInput.value = codigo;
-        entregaMsg.textContent = `Submitted (#${creada.id}) under Group ID ${groupIdNum}. Code: ${creada.codigoConsultaHash}`;
+        const groupLabel = groupIdNum ? `Group #${groupIdNum}` : (groupCode || "assigned group");
+        entregaMsg.textContent = `Submitted (#${creada.id}) for ${groupLabel}. Code: ${creada.codigoConsultaHash}`;
         entregaMsg.className = "msg ok";
       } catch (err) {
         entregaMsg.textContent = err.message;
@@ -263,7 +329,7 @@
           throw new Error(errData.error || "Submission not found");
         }
         const entrega = await res.json();
-        const groupLabel = `Group ${entrega.grupoId ?? grupoIdInput.value}`;
+        const groupLabel = `Group ${entrega.grupoId ?? (grupoIdInput.value || grupoCodeInput.value || "-")}`;
         const rRes = await fetch(`/api/entregas/${entrega.id}/resumen`);
         if (!rRes.ok) {
           consultaMsg.textContent = `${groupLabel} submission recorded (attempt ${entrega.numeroIntento}).`;
