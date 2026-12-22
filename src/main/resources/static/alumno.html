@@ -38,12 +38,12 @@
             <form id="entrega-form" class="form-grid">
               <div class="field full">
                 <label for="alumnoNombre">Your name</label>
-                <input type="text" id="alumnoNombre" required placeholder="e.g. Sofia Lopez" />
+                <input type="text" id="alumnoNombre" required placeholder="e.g. Mouna" />
               </div>
 
               <div class="field full">
                 <label for="codigoConsultaHash">Lookup code (optional — auto-generated if empty)</label>
-                <input type="text" id="codigoConsultaHash" placeholder="e.g. SOFIA-01" />
+                <input type="text" id="codigoConsultaHash" placeholder="e.g. MOUNA-01" />
               </div>
 
               <div class="field full">
@@ -107,10 +107,7 @@
     }
 
     function generateLookupCode(studentName) {
-      const clean = studentName
-        .toUpperCase()
-        .replace(/[^A-Z0-9]+/g, "")
-        .slice(0, 6) || "STU";
+      const clean = studentName.toUpperCase().replace(/[^A-Z0-9]+/g, "").slice(0, 6) || "STU";
       const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
       return `${clean}-${rand}`;
     }
