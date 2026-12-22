@@ -17,7 +17,7 @@
   <div class="app-shell" style="grid-template-columns: 1fr;">
     <div class="main-wrap">
       <header class="topbar">
-        <h1 id="reading-title">Loading reading...</h1>
+        <h1 id="reading-title">Loading exam...</h1>
         <span id="reading-status" class="badge">...</span>
       </header>
 
@@ -33,22 +33,17 @@
 
           <div class="panel">
             <div class="panel-head">
-              <h2>Submit attempt</h2>
+              <h2>Submit exam</h2>
             </div>
             <form id="entrega-form" class="form-grid">
-              <div class="field full" id="group-row">
-                <label id="group-label" for="grupoSelect">Group</label>
-                <p id="group-badge" class="muted-link" style="display: none; margin: 0;"></p>
-                <select id="grupoSelect" style="display: none;">
-                  <option value="">Default group</option>
-                </select>
-                <input type="hidden" id="grupoId" />
-                <input type="hidden" id="grupoCode" />
+              <div class="field full">
+                <label for="alumnoNombre">Your name</label>
+                <input type="text" id="alumnoNombre" required placeholder="e.g. Sofia Lopez" />
               </div>
 
               <div class="field full">
-                <label for="codigoConsultaHash">Receipt / lookup code (save it)</label>
-                <input type="text" id="codigoConsultaHash" required placeholder="e.g. GRP-A01" />
+                <label for="codigoConsultaHash">Lookup code (optional — auto-generated if empty)</label>
+                <input type="text" id="codigoConsultaHash" placeholder="e.g. SOFIA-01" />
               </div>
 
               <div class="field full">
@@ -64,7 +59,7 @@
 
           <div class="panel">
             <div class="panel-head">
-              <h2>Check submission</h2>
+              <h2>Check my submission</h2>
             </div>
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
               <input type="text" id="consulta-codigo" placeholder="Your lookup code" style="flex: 1; min-width: 200px;" />
@@ -79,25 +74,13 @@
 
   <script>
     const params = new URLSearchParams(window.location.search);
-    const token = params.get("token");
-    const urlGroup = (
-      params.get("groupId") ||
-      params.get("course") ||
-      params.get("curso") ||
-      params.get("grupo") ||
-      ""
-    ).trim();
+    const token = (params.get("token") || "").trim();
 
     const titleEl = document.getElementById("reading-title");
     const statusEl = document.getElementById("reading-status");
     const textEl = document.getElementById("reading-text");
     const alertEl = document.getElementById("status-alert");
     const preguntasContainer = document.getElementById("preguntas-container");
-    const groupRow = document.getElementById("group-row");
-    const groupBadge = document.getElementById("group-badge");
-    const grupoSelect = document.getElementById("grupoSelect");
-    const grupoIdInput = document.getElementById("grupoId");
-    const grupoCodeInput = document.getElementById("grupoCode");
     const form = document.getElementById("entrega-form");
     const submitBtn = document.getElementById("btn-submit-entrega");
     const entregaMsg = document.getElementById("entrega-msg");
@@ -123,58 +106,18 @@
       alertEl.style.display = "";
     }
 
-    function setLockedGroup(labelText, numericId = "", code = "") {
-      grupoIdInput.value = numericId;
-      grupoCodeInput.value = code;
-      grupoSelect.style.display = "none";
-      groupBadge.textContent = `Assigned by QR: ${labelText}`;
-      groupBadge.style.display = "";
-    }
-
-    async function resolveGroup() {
-      if (urlGroup) {
-        if (/^\d+$/.test(urlGroup)) {
-          setLockedGroup(`Group #${urlGroup}`, urlGroup, "");
-        } else {
-          setLockedGroup(urlGroup, "", urlGroup);
-        }
-        return;
-      }
-
-      // If reading already carries a group reference from backend
-      const readingGroupId = currentReading?.grupoId ?? currentReading?.cursoId;
-      if (readingGroupId) {
-        setLockedGroup(`Group #${readingGroupId}`, String(readingGroupId), "");
-        return;
-      }
-
-      // Fallback: load available group names (never raw ID guessing)
-      try {
-        const res = await fetch("/api/grupos");
-        if (res.ok) {
-          const groups = await res.json();
-          if (Array.isArray(groups) && groups.length) {
-            grupoSelect.innerHTML = groups
-              .map(
-                (g) =>
-                  `<option value="${escapeHtml(g.id)}">${escapeHtml(g.nombre || g.name || `Group ${g.id}`)}</option>`
-              )
-              .join("");
-            grupoSelect.style.display = "";
-            return;
-          }
-        }
-      } catch {
-        // Ignore if endpoint is not available
-      }
-
-      // No group exposed to student: backend can resolve default group from token/reading
-      groupRow.style.display = "none";
+    function generateLookupCode(studentName) {
+      const clean = studentName
+        .toUpperCase()
+        .replace(/[^A-Z0-9]+/g, "")
+        .slice(0, 6) || "STU";
+      const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+      return `${clean}-${rand}`;
     }
 
     function renderPreguntas(preguntas) {
       if (!preguntas.length) {
-        preguntasContainer.innerHTML = `<p class="empty">This reading has no questions.</p>`;
+        preguntasContainer.innerHTML = `<p class="empty">This exam has no questions.</p>`;
         return;
       }
 
@@ -209,10 +152,10 @@
 
     async function init() {
       if (!token) {
-        titleEl.textContent = "Missing QR token";
+        titleEl.textContent = "Missing QR code";
         statusEl.textContent = "NO TOKEN";
-        textEl.textContent = "Open this link from your teacher's QR code.";
-        setBlocked("Cannot submit without a valid token.");
+        textEl.textContent = "Scan your teacher's QR code to open the exam.";
+        setBlocked("Cannot submit without a valid QR code.");
         return;
       }
 
@@ -220,18 +163,16 @@
         const res = await fetch(`/api/readings/qr/${encodeURIComponent(token)}`);
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
-          throw new Error(errData.error || `Reading not found (${res.status})`);
+          throw new Error(errData.error || `Exam not found (${res.status})`);
         }
 
         currentReading = await res.json();
-        titleEl.textContent = currentReading.titulo || "Reading";
+        titleEl.textContent = currentReading.titulo || "Exam";
         statusEl.textContent = currentReading.estado || "DRAFT";
         textEl.textContent = currentReading.textoIngles || "";
 
-        await resolveGroup();
-
         if (currentReading.estado !== "PUBLISHED") {
-          setBlocked(`Reading unavailable (status: ${currentReading.estado}).`);
+          setBlocked(`Exam unavailable (status: ${currentReading.estado}).`);
         }
 
         const pRes = await fetch(`/api/readings/${currentReading.id}/preguntas`);
@@ -251,7 +192,14 @@
       entregaMsg.className = "msg";
 
       if (!currentReading || currentReading.estado !== "PUBLISHED") {
-        setBlocked(`Reading unavailable (status: ${currentReading?.estado || "UNPUBLISHED"}).`);
+        setBlocked(`Exam unavailable (status: ${currentReading?.estado || "UNPUBLISHED"}).`);
+        return;
+      }
+
+      const studentName = document.getElementById("alumnoNombre").value.trim();
+      if (!studentName) {
+        entregaMsg.textContent = "Please enter your name.";
+        entregaMsg.className = "msg err";
         return;
       }
 
@@ -273,19 +221,13 @@
         };
       });
 
-      const selectedGroupId =
-        grupoIdInput.value ||
-        (grupoSelect.style.display !== "none" ? grupoSelect.value : "");
-      const groupIdNum = selectedGroupId && /^\d+$/.test(selectedGroupId) ? Number(selectedGroupId) : null;
-      const groupCode = grupoCodeInput.value || (!groupIdNum && selectedGroupId ? selectedGroupId : null);
-      const codigo = document.getElementById("codigoConsultaHash").value.trim();
+      const manualCode = document.getElementById("codigoConsultaHash").value.trim();
+      const codigo = manualCode || generateLookupCode(studentName);
 
       const payload = {
         readingId: currentReading.id,
         tokenQr: token,
-        grupoId: groupIdNum,
-        grupoCodigo: groupCode,
-        alumnoNombre: groupIdNum ? `GROUP-${groupIdNum}` : (groupCode ? `GROUP-${groupCode}` : "QR-GROUP"),
+        alumnoNombre: studentName,
         codigoConsultaHash: codigo,
         numeroIntento: 1,
         respuestas,
@@ -305,9 +247,8 @@
         }
 
         const creada = await res.json();
-        consultaInput.value = codigo;
-        const groupLabel = groupIdNum ? `Group #${groupIdNum}` : (groupCode || "assigned group");
-        entregaMsg.textContent = `Submitted (#${creada.id}) for ${groupLabel}. Code: ${creada.codigoConsultaHash}`;
+        consultaInput.value = creada.codigoConsultaHash || codigo;
+        entregaMsg.textContent = `Submitted under ${studentName} (#${creada.id}). Code: ${creada.codigoConsultaHash || codigo}`;
         entregaMsg.className = "msg ok";
       } catch (err) {
         entregaMsg.textContent = err.message;
@@ -329,15 +270,15 @@
           throw new Error(errData.error || "Submission not found");
         }
         const entrega = await res.json();
-        const groupLabel = `Group ${entrega.grupoId ?? (grupoIdInput.value || grupoCodeInput.value || "-")}`;
+        const studentLabel = entrega.alumnoNombre || "Student";
         const rRes = await fetch(`/api/entregas/${entrega.id}/resumen`);
         if (!rRes.ok) {
-          consultaMsg.textContent = `${groupLabel} submission recorded (attempt ${entrega.numeroIntento}).`;
+          consultaMsg.textContent = `${studentLabel}: submission recorded (attempt ${entrega.numeroIntento}).`;
           consultaMsg.className = "msg ok";
           return;
         }
         const resumen = await rRes.json();
-        consultaMsg.textContent = `${groupLabel}: ${resumen.puntuacionObtenida}/${resumen.puntuacionMaxima} pts · Pending review: ${resumen.pendientesRevision}`;
+        consultaMsg.textContent = `${studentLabel}: ${resumen.puntuacionObtenida}/${resumen.puntuacionMaxima} pts · Pending review: ${resumen.pendientesRevision}`;
         consultaMsg.className = "msg ok";
       } catch (err) {
         consultaMsg.textContent = err.message;
