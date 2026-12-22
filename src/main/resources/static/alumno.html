@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Reading Manager — Alumno</title>
+  <title>Reading Manager — Student</title>
   <link rel="stylesheet" href="styles.css" />
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#111827">
@@ -17,7 +17,7 @@
   <div class="app-shell" style="grid-template-columns: 1fr;">
     <div class="main-wrap">
       <header class="topbar">
-        <h1 id="reading-title">Cargando lectura...</h1>
+        <h1 id="reading-title">Loading reading...</h1>
         <span id="reading-status" class="badge">...</span>
       </header>
 
@@ -25,30 +25,25 @@
         <section class="center-col">
           <div class="panel">
             <div class="panel-head">
-              <h2>Texto de lectura</h2>
+              <h2>Reading text</h2>
             </div>
-            <p id="reading-text" class="empty">Cargando contenido...</p>
+            <p id="reading-text" class="empty">Loading content...</p>
             <p id="status-alert" class="msg err" style="display: none;"></p>
           </div>
 
           <div class="panel">
             <div class="panel-head">
-              <h2>Enviar entrega</h2>
+              <h2>Submit attempt</h2>
             </div>
             <form id="entrega-form" class="form-grid">
-              <div class="field">
-                <label for="alumnoNombre">Tu nombre</label>
-                <input type="text" id="alumnoNombre" required placeholder="Ej: Sofía López" />
-              </div>
-
-              <div class="field">
-                <label for="grupoId">ID Grupo</label>
+              <div class="field full">
+                <label for="grupoId">Group ID</label>
                 <input type="number" id="grupoId" required min="1" value="1" />
               </div>
 
               <div class="field full">
-                <label for="codigoConsultaHash">Código de consulta (guárdalo)</label>
-                <input type="text" id="codigoConsultaHash" required placeholder="Ej: SOFIA-01" />
+                <label for="codigoConsultaHash">Receipt / lookup code (save it)</label>
+                <input type="text" id="codigoConsultaHash" required placeholder="e.g. GRP1-A01" />
               </div>
 
               <div class="field full">
@@ -56,7 +51,7 @@
               </div>
 
               <div class="field full">
-                <button id="btn-submit-entrega" type="submit" class="btn-primary">Enviar entrega</button>
+                <button id="btn-submit-entrega" type="submit" class="btn-primary">Submit</button>
                 <p id="entrega-msg" class="msg"></p>
               </div>
             </form>
@@ -64,11 +59,11 @@
 
           <div class="panel">
             <div class="panel-head">
-              <h2>Consultar mi entrega</h2>
+              <h2>Check submission</h2>
             </div>
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-              <input type="text" id="consulta-codigo" placeholder="Tu código de consulta" style="flex: 1; min-width: 200px;" />
-              <button id="btn-consultar" type="button" class="btn-ghost">Consultar</button>
+              <input type="text" id="consulta-codigo" placeholder="Your lookup code" style="flex: 1; min-width: 200px;" />
+              <button id="btn-consultar" type="button" class="btn-ghost">Check</button>
             </div>
             <p id="consulta-msg" class="msg" style="margin-top: 10px;"></p>
           </div>
@@ -80,18 +75,28 @@
   <script>
     const params = new URLSearchParams(window.location.search);
     const token = params.get("token");
+    const urlGroupId =
+      params.get("groupId") ||
+      params.get("course") ||
+      params.get("curso") ||
+      params.get("grupo");
 
     const titleEl = document.getElementById("reading-title");
     const statusEl = document.getElementById("reading-status");
     const textEl = document.getElementById("reading-text");
     const alertEl = document.getElementById("status-alert");
     const preguntasContainer = document.getElementById("preguntas-container");
+    const grupoIdInput = document.getElementById("grupoId");
     const form = document.getElementById("entrega-form");
     const submitBtn = document.getElementById("btn-submit-entrega");
     const entregaMsg = document.getElementById("entrega-msg");
     const consultaInput = document.getElementById("consulta-codigo");
     const consultaBtn = document.getElementById("btn-consultar");
     const consultaMsg = document.getElementById("consulta-msg");
+
+    if (urlGroupId && /^\d+$/.test(urlGroupId.trim())) {
+      grupoIdInput.value = urlGroupId.trim();
+    }
 
     let currentReading = null;
     let currentPreguntas = [];
@@ -113,7 +118,7 @@
 
     function renderPreguntas(preguntas) {
       if (!preguntas.length) {
-        preguntasContainer.innerHTML = `<p class="empty">Esta lectura no tiene preguntas.</p>`;
+        preguntasContainer.innerHTML = `<p class="empty">This reading has no questions.</p>`;
         return;
       }
 
@@ -121,7 +126,7 @@
         .map((p, idx) => {
           const isAbierta = String(p.tipo || "").toUpperCase() === "ABIERTA";
           const opcionesHtml = isAbierta
-            ? `<textarea class="resp-abierta" data-pregunta-id="${escapeHtml(p.id)}" rows="3" placeholder="Escribe tu respuesta..."></textarea>`
+            ? `<textarea class="resp-abierta" data-pregunta-id="${escapeHtml(p.id)}" rows="3" placeholder="Write your answer..."></textarea>`
             : (p.opciones || [])
                 .map(
                   (op) => `
@@ -148,10 +153,10 @@
 
     async function init() {
       if (!token) {
-        titleEl.textContent = "Falta el token del QR";
-        statusEl.textContent = "SIN TOKEN";
-        textEl.textContent = "Abre este enlace desde el QR de tu profesor.";
-        setBlocked("No se puede enviar sin un token válido.");
+        titleEl.textContent = "Missing QR token";
+        statusEl.textContent = "NO TOKEN";
+        textEl.textContent = "Open this link from your teacher's QR code.";
+        setBlocked("Cannot submit without a valid token.");
         return;
       }
 
@@ -159,23 +164,23 @@
         const res = await fetch(`/api/readings/qr/${encodeURIComponent(token)}`);
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
-          throw new Error(errData.error || `No se encontró la lectura (${res.status})`);
+          throw new Error(errData.error || `Reading not found (${res.status})`);
         }
 
         currentReading = await res.json();
-        titleEl.textContent = currentReading.titulo || "Lectura";
+        titleEl.textContent = currentReading.titulo || "Reading";
         statusEl.textContent = currentReading.estado || "DRAFT";
         textEl.textContent = currentReading.textoIngles || "";
 
         if (currentReading.estado !== "PUBLISHED") {
-          setBlocked(`Lectura no disponible (estado: ${currentReading.estado}).`);
+          setBlocked(`Reading unavailable (status: ${currentReading.estado}).`);
         }
 
         const pRes = await fetch(`/api/readings/${currentReading.id}/preguntas`);
         currentPreguntas = pRes.ok ? await pRes.json() : [];
         renderPreguntas(currentPreguntas);
       } catch (err) {
-        titleEl.textContent = "Error al cargar";
+        titleEl.textContent = "Load error";
         statusEl.textContent = "ERROR";
         textEl.textContent = err.message;
         setBlocked(err.message);
@@ -188,7 +193,7 @@
       entregaMsg.className = "msg";
 
       if (!currentReading || currentReading.estado !== "PUBLISHED") {
-        setBlocked(`Lectura no disponible (estado: ${currentReading?.estado || "NO PUBLICADA"}).`);
+        setBlocked(`Reading unavailable (status: ${currentReading?.estado || "UNPUBLISHED"}).`);
         return;
       }
 
@@ -210,11 +215,12 @@
         };
       });
 
+      const groupIdNum = Number(grupoIdInput.value);
       const codigo = document.getElementById("codigoConsultaHash").value.trim();
       const payload = {
         readingId: currentReading.id,
-        grupoId: Number(document.getElementById("grupoId").value),
-        alumnoNombre: document.getElementById("alumnoNombre").value.trim(),
+        grupoId: groupIdNum,
+        alumnoNombre: `GROUP-${groupIdNum}`,
         codigoConsultaHash: codigo,
         numeroIntento: 1,
         respuestas,
@@ -235,7 +241,7 @@
 
         const creada = await res.json();
         consultaInput.value = codigo;
-        entregaMsg.textContent = `Entrega enviada (#${creada.id}). Código: ${creada.codigoConsultaHash}`;
+        entregaMsg.textContent = `Submitted (#${creada.id}) under Group ID ${groupIdNum}. Code: ${creada.codigoConsultaHash}`;
         entregaMsg.className = "msg ok";
       } catch (err) {
         entregaMsg.textContent = err.message;
@@ -254,17 +260,18 @@
         const res = await fetch(`/api/entregas/codigo/${encodeURIComponent(codigo)}`);
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
-          throw new Error(errData.error || "Entrega no encontrada");
+          throw new Error(errData.error || "Submission not found");
         }
         const entrega = await res.json();
+        const groupLabel = `Group ${entrega.grupoId ?? grupoIdInput.value}`;
         const rRes = await fetch(`/api/entregas/${entrega.id}/resumen`);
         if (!rRes.ok) {
-          consultaMsg.textContent = `Entrega de ${entrega.alumnoNombre} registrada (intento ${entrega.numeroIntento}).`;
+          consultaMsg.textContent = `${groupLabel} submission recorded (attempt ${entrega.numeroIntento}).`;
           consultaMsg.className = "msg ok";
           return;
         }
         const resumen = await rRes.json();
-        consultaMsg.textContent = `${entrega.alumnoNombre}: ${resumen.puntuacionObtenida}/${resumen.puntuacionMaxima} pts · Pendientes revisión: ${resumen.pendientesRevision}`;
+        consultaMsg.textContent = `${groupLabel}: ${resumen.puntuacionObtenida}/${resumen.puntuacionMaxima} pts · Pending review: ${resumen.pendientesRevision}`;
         consultaMsg.className = "msg ok";
       } catch (err) {
         consultaMsg.textContent = err.message;
