@@ -44,7 +44,7 @@
           <div class="top-cards" data-section="dashboard courses readings create">
             <div class="welcome-banner">
               <h2>Hi, teacher!</h2>
-              <p id="banner-summary">Panel connected to your API on :8092 ready to manage courses and readings.</p>
+              <p id="banner-summary">Panel connected to your API on :8092 ready to manage groups and readings.</p>
             </div>
 
             <div class="kpi-card">
@@ -77,7 +77,7 @@
                 style="border-radius: 12px; background: #fff; padding: 8px; border: 1px solid rgba(0,0,0,0.08);"
               />
               <div style="flex: 1; min-width: 220px;">
-                <p class="muted-link" style="margin-bottom: 6px;">Scan from a phone to open:</p>
+                <p class="muted-link" style="margin-bottom: 6px;">Scan from a phone to open (saved by Group ID, not student name):</p>
                 <input id="qr-url-input" type="text" readonly style="width: 100%; margin-bottom: 10px;" />
                 <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                   <button id="btn-copy-qr-url" type="button" class="btn-primary">Copy link</button>
@@ -90,7 +90,7 @@
           <!-- Courses panel -->
           <div class="panel" id="courses-panel" data-section="dashboard courses">
             <div class="panel-head">
-              <h2>Courses</h2>
+              <h2>Courses / Groups</h2>
               <span id="courses-count" class="muted-link">0 courses</span>
             </div>
 
@@ -101,7 +101,7 @@
               </div>
 
               <div class="field">
-                <label for="courseCode">Course code / QR value (optional)</label>
+                <label for="courseCode">Group ID / QR code (optional)</label>
                 <div style="display:flex; gap:8px;">
                   <input type="text" id="courseCode" placeholder="Auto-generated if empty" style="flex:1;" />
                   <button type="button" id="btn-scan-course-qr" class="btn-ghost">Scan QR</button>
@@ -134,7 +134,7 @@
               <h2>Readings</h2>
               <div style="display:flex; gap:8px; align-items:center;">
                 <select id="filterCourseSelect" style="min-width:160px;">
-                  <option value="">All courses</option>
+                  <option value="">All groups</option>
                 </select>
                 <span id="readings-count" class="muted-link">0 items</span>
               </div>
@@ -166,9 +166,9 @@
               </div>
 
               <div class="field full">
-                <label for="readingCourseSelect">Course</label>
+                <label for="readingCourseSelect">Course / Group ID</label>
                 <select id="readingCourseSelect" required>
-                  <option value="">Select a course first</option>
+                  <option value="">Select a group first</option>
                 </select>
               </div>
 
@@ -260,7 +260,7 @@
               <div class="mini-item tint-green">
                 <div>
                   <strong>Published</strong>
-                  <small>Ready with QR for students</small>
+                  <small>Ready with QR for groups</small>
                 </div>
                 <span id="resumen-publicadas">0</span>
               </div>
@@ -274,7 +274,7 @@
               <div class="mini-item tint-pink">
                 <div>
                   <strong>Submissions received</strong>
-                  <small>Students who submitted</small>
+                  <small>Recorded by Group ID</small>
                 </div>
                 <span id="resumen-entregas">0</span>
               </div>
