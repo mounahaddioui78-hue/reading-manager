@@ -3,6 +3,23 @@ const formMsg = document.getElementById("form-msg");
 const listEl = document.getElementById("readings-list");
 const refreshBtn = document.getElementById("btn-refresh");
 
+// Courses
+const courseForm = document.getElementById("course-form");
+const courseNameInput = document.getElementById("courseName");
+const courseCodeInput = document.getElementById("courseCode");
+const courseMsg = document.getElementById("course-msg");
+const coursesListEl = document.getElementById("courses-list");
+const coursesCountEl = document.getElementById("courses-count");
+const readingCourseSelect = document.getElementById("readingCourseSelect");
+const filterCourseSelect = document.getElementById("filterCourseSelect");
+
+// QR scanner for course
+const btnScanCourseQr = document.getElementById("btn-scan-course-qr");
+const courseQrFile = document.getElementById("course-qr-file");
+const qrCameraBox = document.getElementById("qr-camera-box");
+const qrVideo = document.getElementById("qr-video");
+const btnStopQr = document.getElementById("btn-stop-qr");
+
 // QR preview
 const qrPreview = document.getElementById("qr-preview");
 const qrTitle = document.getElementById("qr-title");
@@ -12,15 +29,6 @@ const qrCopyMsg = document.getElementById("qr-copy-msg");
 const closeQrBtn = document.getElementById("btn-close-qr");
 const copyQrBtn = document.getElementById("btn-copy-qr-url");
 const qrHostInput = document.getElementById("qrHostInput");
-
-// Course QR scanner
-const cursoQrInput = document.getElementById("cursoQrInput");
-const btnScanQr = document.getElementById("btn-scan-qr");
-const qrFileInput = document.getElementById("qr-file-input");
-const qrCameraBox = document.getElementById("qr-camera-box");
-const qrVideo = document.getElementById("qr-video");
-const btnStopQr = document.getElementById("btn-stop-qr");
-const qrCursoMsg = document.getElementById("qr-curso-msg");
 
 // Questions builder
 const preguntasBuilder = document.getElementById("preguntas-builder");
@@ -39,7 +47,13 @@ const resumenPublicadas = document.getElementById("resumen-publicadas");
 const resumenBorradores = document.getElementById("resumen-borradores");
 const resumenEntregas = document.getElementById("resumen-entregas");
 
+const COURSES_STORAGE_KEY = "rm_courses_cache";
+const READING_COURSE_MAP_KEY = "rm_reading_course_map";
+const QR_HOST_STORAGE_KEY = "rm_qr_host";
+
+let coursesCache = [];
 let readingsCache = [];
+let readingCourseMap = JSON.parse(localStorage.getItem(READING_COURSE_MAP_KEY) || "{}");
 let qrStream = null;
 let qrRafId = null;
 
@@ -62,11 +76,14 @@ function buildAlumnoUrl(tokenQr) {
   return `${getBaseOrigin()}/alumno.html?token=${encodeURIComponent(tokenQr || "")}`;
 }
 
-function showQrForReading(reading) {
-  if (!reading?.tokenQr || !qrPreview || !qrImg) return;
-  const url = buildAlumnoUrl(reading.tokenQr);
+function buildCourseQrUrl(course) {
+  const code = course.code || course.id;
+  return `${getBaseOrigin()}/alumno.html?course=${encodeURIComponent(code)}`;
+}
 
-  qrTitle.textContent = `QR · ${reading.titulo || "Reading"}`;
+function showQrImage(title, url) {
+  if (!qrPreview || !qrImg) return;
+  qrTitle.textContent = title;
   qrUrlInput.value = url;
   qrCopyMsg.textContent = "";
   qrCopyMsg.className = "msg";
@@ -77,6 +94,16 @@ function showQrForReading(reading) {
   };
   qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(url)}`;
   qrPreview.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function showQrForReading(reading) {
+  if (!reading?.tokenQr) return;
+  showQrImage(`QR · ${reading.titulo || "Reading"}`, buildAlumnoUrl(reading.tokenQr));
+}
+
+function showQrForCourse(course) {
+  if (!course) return;
+  showQrImage(`Course QR · ${course.name}`, buildCourseQrUrl(course));
 }
 
 closeQrBtn?.addEventListener("click", () => {
@@ -97,15 +124,16 @@ copyQrBtn?.addEventListener("click", async () => {
   }
 });
 
-function parseCursoFromQr(rawText) {
+// --- QR scanner helpers ---
+function parseCodeFromQr(rawText) {
   const txt = String(rawText || "").trim();
   if (!txt) return "";
   try {
     const url = new URL(txt);
     return (
+      url.searchParams.get("course") ||
       url.searchParams.get("curso") ||
       url.searchParams.get("cursoId") ||
-      url.searchParams.get("course") ||
       url.searchParams.get("grupo") ||
       txt
     );
@@ -126,20 +154,20 @@ function stopQrCamera() {
 
 btnStopQr?.addEventListener("click", stopQrCamera);
 
-btnScanQr?.addEventListener("click", async () => {
+btnScanCourseQr?.addEventListener("click", async () => {
   if (!navigator.mediaDevices?.getUserMedia || typeof jsQR !== "function") {
-    qrCursoMsg.textContent = "Camera unavailable; use 'Upload QR' or type the code.";
+    courseMsg.textContent = "Camera unavailable; use Upload QR or type a code.";
+    courseMsg.className = "msg err";
     return;
   }
   try {
     stopQrCamera();
-    qrStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "environment" },
-    });
+    qrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
     qrVideo.srcObject = qrStream;
     await qrVideo.play();
     qrCameraBox.style.display = "";
-    qrCursoMsg.textContent = "Point the camera at the course QR code...";
+    courseMsg.textContent = "Point camera at the course QR code...";
+    courseMsg.className = "msg";
 
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
@@ -153,8 +181,9 @@ btnScanQr?.addEventListener("click", async () => {
         const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
         const code = jsQR(imgData.data, imgData.width, imgData.height);
         if (code?.data) {
-          cursoQrInput.value = parseCursoFromQr(code.data);
-          qrCursoMsg.textContent = `✅ Course scanned: ${cursoQrInput.value}`;
+          courseCodeInput.value = parseCodeFromQr(code.data);
+          courseMsg.textContent = `✅ QR code scanned: ${courseCodeInput.value}`;
+          courseMsg.className = "msg ok";
           stopQrCamera();
           return;
         }
@@ -163,11 +192,12 @@ btnScanQr?.addEventListener("click", async () => {
     };
     qrRafId = requestAnimationFrame(tick);
   } catch {
-    qrCursoMsg.textContent = "Could not open camera (check HTTPS permissions).";
+    courseMsg.textContent = "Could not open camera (check HTTPS permissions).";
+    courseMsg.className = "msg err";
   }
 });
 
-qrFileInput?.addEventListener("change", (e) => {
+courseQrFile?.addEventListener("change", (e) => {
   const file = e.target.files?.[0];
   if (!file || typeof jsQR !== "function") return;
   const img = new Image();
@@ -180,15 +210,160 @@ qrFileInput?.addEventListener("change", (e) => {
     const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const code = jsQR(data.data, data.width, data.height);
     if (code?.data) {
-      cursoQrInput.value = parseCursoFromQr(code.data);
-      qrCursoMsg.textContent = `✅ Course read from image: ${cursoQrInput.value}`;
+      courseCodeInput.value = parseCodeFromQr(code.data);
+      courseMsg.textContent = `✅ QR read from image: ${courseCodeInput.value}`;
+      courseMsg.className = "msg ok";
     } else {
-      qrCursoMsg.textContent = "No QR code detected in the image.";
+      courseMsg.textContent = "No QR code detected in image.";
+      courseMsg.className = "msg err";
     }
     URL.revokeObjectURL(img.src);
   };
   img.src = URL.createObjectURL(file);
 });
+
+// --- Courses ---
+function saveLocalCourses() {
+  localStorage.setItem(COURSES_STORAGE_KEY, JSON.stringify(coursesCache));
+}
+
+function renderCourseSelects() {
+  const previousFormCourse = readingCourseSelect?.value || "";
+  const previousFilterCourse = filterCourseSelect?.value || "";
+
+  if (readingCourseSelect) {
+    readingCourseSelect.innerHTML =
+      `<option value="">Select a course</option>` +
+      coursesCache
+        .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} (${escapeHtml(c.code)})</option>`)
+        .join("");
+    if (previousFormCourse) readingCourseSelect.value = previousFormCourse;
+    else if (coursesCache.length) readingCourseSelect.value = String(coursesCache[0].id);
+  }
+
+  if (filterCourseSelect) {
+    filterCourseSelect.innerHTML =
+      `<option value="">All courses</option>` +
+      coursesCache
+        .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`)
+        .join("");
+    filterCourseSelect.value = previousFilterCourse;
+  }
+}
+
+function renderCourses() {
+  if (coursesCountEl) coursesCountEl.textContent = `${coursesCache.length} courses`;
+  renderCourseSelects();
+
+  if (!coursesListEl) return;
+  if (!coursesCache.length) {
+    coursesListEl.innerHTML = `<p class="empty">No courses created yet.</p>`;
+    return;
+  }
+
+  coursesListEl.innerHTML = coursesCache
+    .map((c) => {
+      const count = readingsCache.filter(
+        (r) => String(r.cursoId ?? readingCourseMap[r.id] ?? "") === String(c.id)
+      ).length;
+      return `
+        <article class="reading-item">
+          <header>
+            <h3>${escapeHtml(c.name)}</h3>
+            <span class="badge">${count} readings</span>
+          </header>
+          <p class="muted-link">Code: ${escapeHtml(c.code)}</p>
+          <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-ghost" data-course-qr="${escapeHtml(c.id)}">Course QR</button>
+            <button type="button" class="btn-ghost" data-course-select="${escapeHtml(c.id)}">Use for new reading</button>
+          </div>
+        </article>
+      `;
+    })
+    .join("");
+}
+
+async function loadCourses() {
+  try {
+    const res = await fetch("/api/cursos");
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data)) {
+        coursesCache = data.map((c) => ({
+          id: c.id,
+          name: c.nombre || c.name || `Course #${c.id}`,
+          code: c.codigo || c.code || String(c.id),
+        }));
+        saveLocalCourses();
+        renderCourses();
+        return;
+      }
+    }
+  } catch {
+    // Fallback to localStorage if backend endpoint is not ready yet
+  }
+  coursesCache = JSON.parse(localStorage.getItem(COURSES_STORAGE_KEY) || "[]");
+  renderCourses();
+}
+
+courseForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  courseMsg.textContent = "";
+  courseMsg.className = "msg";
+
+  const name = courseNameInput.value.trim();
+  const slug = name.toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+  const code = courseCodeInput.value.trim() || `${slug || "COURSE"}-${Date.now().toString().slice(-4)}`;
+
+  let created = { id: `local-${Date.now()}`, name, code };
+
+  try {
+    const res = await fetch("/api/cursos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nombre: name, codigo: code }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      created = {
+        id: data.id ?? created.id,
+        name: data.nombre || data.name || name,
+        code: data.codigo || data.code || code,
+      };
+    }
+  } catch {
+    // Keep local course if API is not wired yet
+  }
+
+  coursesCache.push(created);
+  saveLocalCourses();
+  renderCourses();
+  if (readingCourseSelect) readingCourseSelect.value = String(created.id);
+
+  courseForm.reset();
+  stopQrCamera();
+  courseMsg.textContent = `✅ Course "${created.name}" created.`;
+  courseMsg.classList.add("ok");
+  showQrForCourse(created);
+});
+
+coursesListEl?.addEventListener("click", (e) => {
+  const qrBtn = e.target.closest("[data-course-qr]");
+  if (qrBtn) {
+    const course = coursesCache.find((c) => String(c.id) === String(qrBtn.dataset.courseQr));
+    if (course) showQrForCourse(course);
+    return;
+  }
+
+  const selectBtn = e.target.closest("[data-course-select]");
+  if (selectBtn) {
+    const id = String(selectBtn.dataset.courseSelect);
+    if (readingCourseSelect) readingCourseSelect.value = id;
+    document.querySelector('[data-view="create"]')?.click();
+  }
+});
+
+filterCourseSelect?.addEventListener("change", renderReadingsList);
 
 // --- Questions builder ---
 function addPreguntaCard(ordenInicial = null) {
@@ -275,6 +450,46 @@ function updateSummary(readings, entregasCount = 0) {
   if (resumenEntregas) resumenEntregas.textContent = String(entregasCount);
 }
 
+function getCourseNameForReading(reading) {
+  const courseId = reading.cursoId ?? readingCourseMap[reading.id];
+  const course = coursesCache.find((c) => String(c.id) === String(courseId));
+  return course ? course.name : "Unassigned course";
+}
+
+function renderReadingsList() {
+  if (!listEl) return;
+  const selectedCourse = filterCourseSelect?.value || "";
+  const filtered = selectedCourse
+    ? readingsCache.filter(
+        (r) => String(r.cursoId ?? readingCourseMap[r.id] ?? "") === String(selectedCourse)
+      )
+    : readingsCache;
+
+  if (!filtered.length) {
+    listEl.innerHTML = `<p class="empty">No readings for this course yet.</p>`;
+    return;
+  }
+
+  listEl.innerHTML = filtered
+    .map(
+      (r) => `
+      <article class="reading-item">
+        <header>
+          <h3>#${escapeHtml(r.id)} · ${escapeHtml(r.titulo || "Untitled")}</h3>
+          <span class="badge">${escapeHtml(r.estado || "DRAFT")}</span>
+        </header>
+        <p class="muted-link" style="margin-bottom:6px;">Course: ${escapeHtml(getCourseNameForReading(r))}</p>
+        <p>${escapeHtml(r.textoIngles || "")}</p>
+        <div style="margin-top: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+          <button type="button" class="btn-ghost" data-qr-id="${escapeHtml(r.id)}">Show QR</button>
+          <small class="muted-link">Token: ${escapeHtml(r.tokenQr || "-")}</small>
+        </div>
+      </article>
+    `
+    )
+    .join("");
+}
+
 async function loadReadings() {
   if (!listEl) return;
   listEl.innerHTML = `<p class="empty">Loading readings...</p>`;
@@ -285,30 +500,8 @@ async function loadReadings() {
     readingsCache = Array.isArray(data) ? data : [];
 
     updateSummary(readingsCache, 0);
-
-    if (!readingsCache.length) {
-      listEl.innerHTML = `<p class="empty">No readings created yet.</p>`;
-      await loadAllEntregas();
-      return;
-    }
-
-    listEl.innerHTML = readingsCache
-      .map(
-        (r) => `
-        <article class="reading-item">
-          <header>
-            <h3>#${escapeHtml(r.id)} · ${escapeHtml(r.titulo || "Untitled")}</h3>
-            <span class="badge">${escapeHtml(r.estado || "DRAFT")}</span>
-          </header>
-          <p>${escapeHtml(r.textoIngles || "")}</p>
-          <div style="margin-top: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-            <button type="button" class="btn-ghost" data-qr-id="${escapeHtml(r.id)}">Show QR</button>
-            <small class="muted-link">Token: ${escapeHtml(r.tokenQr || "-")}</small>
-          </div>
-        </article>
-      `
-      )
-      .join("");
+    renderCourses();
+    renderReadingsList();
 
     await loadAllEntregas();
   } catch (err) {
@@ -329,14 +522,22 @@ form?.addEventListener("submit", async (e) => {
   formMsg.textContent = "";
   formMsg.className = "msg";
 
-  const courseQr = cursoQrInput?.value?.trim() || "";
+  const selectedCourseId = readingCourseSelect?.value || "";
+  if (!selectedCourseId) {
+    formMsg.textContent = "❌ Create or select a course first.";
+    formMsg.classList.add("err");
+    return;
+  }
+
+  const course = coursesCache.find((c) => String(c.id) === String(selectedCourseId));
 
   const payload = {
     profesorId: Number(document.getElementById("profesorId").value),
     titulo: document.getElementById("titulo").value.trim(),
     textoIngles: document.getElementById("textoIngles").value.trim(),
     estado: document.getElementById("estado").value,
-    cursoRef: courseQr || null,
+    cursoId: Number.isNaN(Number(selectedCourseId)) ? null : Number(selectedCourseId),
+    cursoRef: course?.code || selectedCourseId,
   };
 
   const preguntasCards = [...preguntasBuilder.querySelectorAll(".pregunta-card")];
@@ -369,6 +570,8 @@ form?.addEventListener("submit", async (e) => {
     if (!res.ok) throw new Error(`HTTP ${res.status} (check profesorId)`);
 
     const creada = await res.json();
+    readingCourseMap[creada.id] = selectedCourseId;
+    localStorage.setItem(READING_COURSE_MAP_KEY, JSON.stringify(readingCourseMap));
 
     for (const preg of preguntasPayload) {
       const pRes = await fetch(`/api/readings/${creada.id}/preguntas`, {
@@ -379,11 +582,10 @@ form?.addEventListener("submit", async (e) => {
       if (!pRes.ok) throw new Error(`Reading saved, but question #${preg.orden} failed`);
     }
 
-    formMsg.textContent = `✅ Reading saved${preguntasPayload.length ? ` with ${preguntasPayload.length} question(s)` : ""}. QR ready.`;
+    formMsg.textContent = `✅ Reading saved in ${course?.name || "course"}${preguntasPayload.length ? ` with ${preguntasPayload.length} question(s)` : ""}. QR ready.`;
     formMsg.classList.add("ok");
     form.reset();
-    if (qrCursoMsg) qrCursoMsg.textContent = "";
-    stopQrCamera();
+    if (readingCourseSelect) readingCourseSelect.value = selectedCourseId;
     preguntasBuilder.innerHTML = "";
     addPreguntaCard(1);
     await loadReadings();
@@ -394,7 +596,10 @@ form?.addEventListener("submit", async (e) => {
   }
 });
 
-refreshBtn?.addEventListener("click", loadReadings);
+refreshBtn?.addEventListener("click", async () => {
+  await loadCourses();
+  await loadReadings();
+});
 
 // --- Submissions ---
 async function loadAllEntregas() {
@@ -449,9 +654,8 @@ async function loadAllEntregas() {
 refreshEntregasBtn?.addEventListener("click", loadAllEntregas);
 
 addPreguntaCard(1);
-loadReadings();
+loadCourses().then(loadReadings);
 
-const QR_HOST_STORAGE_KEY = "rm_qr_host";
 if (qrHostInput) {
   qrHostInput.value = localStorage.getItem(QR_HOST_STORAGE_KEY) || "";
   qrHostInput.addEventListener("input", () => {
