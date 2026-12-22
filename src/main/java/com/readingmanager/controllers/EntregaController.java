@@ -85,9 +85,17 @@ public class EntregaController {
 
     @PostMapping
     public ResponseEntity<EntregaResponse> crear(@RequestBody CrearEntregaRequest req) {
-        if (req.readingId() == null || req.grupoId() == null) {
-            throw new IllegalArgumentException("Faltan readingId o grupoId.");
+        Reading reading = null;
+        if (req.readingId() != null) {
+            reading = readingRepository.findById(req.readingId())
+                    .orElseThrow(() -> new IllegalArgumentException("La lectura indicada no existe."));
+        } else if (req.tokenQr() != null && !req.tokenQr().isBlank()) {
+            reading = readingRepository.findByTokenQr(req.tokenQr().trim())
+                    .orElseThrow(() -> new IllegalArgumentException("No existe lectura para ese QR."));
+        } else {
+            throw new IllegalArgumentException("Falta readingId o tokenQr.");
         }
+
         if (req.alumnoNombre() == null || req.alumnoNombre().isBlank()) {
             throw new IllegalArgumentException("El nombre del alumno es obligatorio.");
         }
@@ -95,10 +103,14 @@ public class EntregaController {
             throw new IllegalArgumentException("El código de consulta es obligatorio.");
         }
 
-        Reading reading = readingRepository.findById(req.readingId())
-                .orElseThrow(() -> new IllegalArgumentException("La lectura indicada no existe."));
-        Grupo grupo = grupoRepository.findById(req.grupoId())
-                .orElseThrow(() -> new IllegalArgumentException("El grupo indicado no existe."));
+        Grupo grupo = null;
+        if (req.grupoId() != null) {
+            grupo = grupoRepository.findById(req.grupoId())
+                    .orElseThrow(() -> new IllegalArgumentException("El grupo indicado no existe."));
+        } else {
+            // Auto-resolve a default group so the student only needs to scan QR + enter name
+            grupo = grupoRepository.findAll().stream().findFirst().orElse(null);
+        }
 
         Entrega entrega = new Entrega();
         entrega.setReading(reading);
@@ -143,6 +155,7 @@ public class EntregaController {
 
     public record CrearEntregaRequest(
             Long readingId,
+            String tokenQr,
             Long grupoId,
             String alumnoNombre,
             String codigoConsultaHash,
