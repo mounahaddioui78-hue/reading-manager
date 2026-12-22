@@ -42,11 +42,6 @@
               </div>
 
               <div class="field full">
-                <label for="codigoConsultaHash">Lookup code (optional — auto-generated if empty)</label>
-                <input type="text" id="codigoConsultaHash" placeholder="e.g. MOUNA-01" />
-              </div>
-
-              <div class="field full">
                 <div id="preguntas-container" class="list"></div>
               </div>
 
@@ -55,17 +50,6 @@
                 <p id="entrega-msg" class="msg"></p>
               </div>
             </form>
-          </div>
-
-          <div class="panel">
-            <div class="panel-head">
-              <h2>Check my submission</h2>
-            </div>
-            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-              <input type="text" id="consulta-codigo" placeholder="Your lookup code" style="flex: 1; min-width: 200px;" />
-              <button id="btn-consultar" type="button" class="btn-ghost">Check</button>
-            </div>
-            <p id="consulta-msg" class="msg" style="margin-top: 10px;"></p>
           </div>
         </section>
       </main>
@@ -84,9 +68,6 @@
     const form = document.getElementById("entrega-form");
     const submitBtn = document.getElementById("btn-submit-entrega");
     const entregaMsg = document.getElementById("entrega-msg");
-    const consultaInput = document.getElementById("consulta-codigo");
-    const consultaBtn = document.getElementById("btn-consultar");
-    const consultaMsg = document.getElementById("consulta-msg");
 
     let currentReading = null;
     let currentPreguntas = [];
@@ -106,9 +87,9 @@
       alertEl.style.display = "";
     }
 
-    function generateLookupCode(studentName) {
+    function generateInternalCode(studentName) {
       const clean = studentName.toUpperCase().replace(/[^A-Z0-9]+/g, "").slice(0, 6) || "STU";
-      const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+      const rand = Math.random().toString(36).slice(2, 7).toUpperCase();
       return `${clean}-${rand}`;
     }
 
@@ -218,14 +199,11 @@
         };
       });
 
-      const manualCode = document.getElementById("codigoConsultaHash").value.trim();
-      const codigo = manualCode || generateLookupCode(studentName);
-
       const payload = {
         readingId: currentReading.id,
         tokenQr: token,
         alumnoNombre: studentName,
-        codigoConsultaHash: codigo,
+        codigoConsultaHash: generateInternalCode(studentName),
         numeroIntento: 1,
         respuestas,
       };
@@ -244,42 +222,12 @@
         }
 
         const creada = await res.json();
-        consultaInput.value = creada.codigoConsultaHash || codigo;
-        entregaMsg.textContent = `Submitted under ${studentName} (#${creada.id}). Code: ${creada.codigoConsultaHash || codigo}`;
+        entregaMsg.textContent = `Submitted under ${studentName} (#${creada.id}).`;
         entregaMsg.className = "msg ok";
       } catch (err) {
         entregaMsg.textContent = err.message;
         entregaMsg.className = "msg err";
         submitBtn.disabled = false;
-      }
-    });
-
-    consultaBtn.addEventListener("click", async () => {
-      const codigo = consultaInput.value.trim();
-      consultaMsg.textContent = "";
-      consultaMsg.className = "msg";
-      if (!codigo) return;
-
-      try {
-        const res = await fetch(`/api/entregas/codigo/${encodeURIComponent(codigo)}`);
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({}));
-          throw new Error(errData.error || "Submission not found");
-        }
-        const entrega = await res.json();
-        const studentLabel = entrega.alumnoNombre || "Student";
-        const rRes = await fetch(`/api/entregas/${entrega.id}/resumen`);
-        if (!rRes.ok) {
-          consultaMsg.textContent = `${studentLabel}: submission recorded (attempt ${entrega.numeroIntento}).`;
-          consultaMsg.className = "msg ok";
-          return;
-        }
-        const resumen = await rRes.json();
-        consultaMsg.textContent = `${studentLabel}: ${resumen.puntuacionObtenida}/${resumen.puntuacionMaxima} pts · Pending review: ${resumen.pendientesRevision}`;
-        consultaMsg.className = "msg ok";
-      } catch (err) {
-        consultaMsg.textContent = err.message;
-        consultaMsg.className = "msg err";
       }
     });
 
