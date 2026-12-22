@@ -3,7 +3,7 @@ const formMsg = document.getElementById("form-msg");
 const listEl = document.getElementById("readings-list");
 const refreshBtn = document.getElementById("btn-refresh");
 
-// Courses
+// Courses / Groups
 const courseForm = document.getElementById("course-form");
 const courseNameInput = document.getElementById("courseName");
 const courseCodeInput = document.getElementById("courseCode");
@@ -13,7 +13,7 @@ const coursesCountEl = document.getElementById("courses-count");
 const readingCourseSelect = document.getElementById("readingCourseSelect");
 const filterCourseSelect = document.getElementById("filterCourseSelect");
 
-// QR scanner for course
+// QR scanner for group ID
 const btnScanCourseQr = document.getElementById("btn-scan-course-qr");
 const courseQrFile = document.getElementById("course-qr-file");
 const qrCameraBox = document.getElementById("qr-camera-box");
@@ -72,13 +72,16 @@ function getBaseOrigin() {
   return custom.replace(/\/+$/, "");
 }
 
-function buildAlumnoUrl(tokenQr) {
-  return `${getBaseOrigin()}/alumno.html?token=${encodeURIComponent(tokenQr || "")}`;
+function buildAlumnoUrl(tokenQr, groupId = "") {
+  const params = new URLSearchParams();
+  if (tokenQr) params.set("token", tokenQr);
+  if (groupId) params.set("groupId", groupId);
+  return `${getBaseOrigin()}/alumno.html?${params.toString()}`;
 }
 
 function buildCourseQrUrl(course) {
-  const code = course.code || course.id;
-  return `${getBaseOrigin()}/alumno.html?course=${encodeURIComponent(code)}`;
+  const groupId = course.code || course.id;
+  return `${getBaseOrigin()}/alumno.html?groupId=${encodeURIComponent(groupId)}`;
 }
 
 function showQrImage(title, url) {
@@ -98,12 +101,13 @@ function showQrImage(title, url) {
 
 function showQrForReading(reading) {
   if (!reading?.tokenQr) return;
-  showQrImage(`QR · ${reading.titulo || "Reading"}`, buildAlumnoUrl(reading.tokenQr));
+  const groupId = reading.cursoId ?? readingCourseMap[reading.id] ?? "";
+  showQrImage(`QR · ${reading.titulo || "Reading"}`, buildAlumnoUrl(reading.tokenQr, groupId));
 }
 
 function showQrForCourse(course) {
   if (!course) return;
-  showQrImage(`Course QR · ${course.name}`, buildCourseQrUrl(course));
+  showQrImage(`Group QR · ${course.name}`, buildCourseQrUrl(course));
 }
 
 closeQrBtn?.addEventListener("click", () => {
@@ -131,6 +135,7 @@ function parseCodeFromQr(rawText) {
   try {
     const url = new URL(txt);
     return (
+      url.searchParams.get("groupId") ||
       url.searchParams.get("course") ||
       url.searchParams.get("curso") ||
       url.searchParams.get("cursoId") ||
@@ -156,7 +161,7 @@ btnStopQr?.addEventListener("click", stopQrCamera);
 
 btnScanCourseQr?.addEventListener("click", async () => {
   if (!navigator.mediaDevices?.getUserMedia || typeof jsQR !== "function") {
-    courseMsg.textContent = "Camera unavailable; use Upload QR or type a code.";
+    courseMsg.textContent = "Camera unavailable; use Upload QR or type a Group ID.";
     courseMsg.className = "msg err";
     return;
   }
@@ -166,7 +171,7 @@ btnScanCourseQr?.addEventListener("click", async () => {
     qrVideo.srcObject = qrStream;
     await qrVideo.play();
     qrCameraBox.style.display = "";
-    courseMsg.textContent = "Point camera at the course QR code...";
+    courseMsg.textContent = "Point camera at the Group ID QR code...";
     courseMsg.className = "msg";
 
     const canvas = document.createElement("canvas");
@@ -182,7 +187,7 @@ btnScanCourseQr?.addEventListener("click", async () => {
         const code = jsQR(imgData.data, imgData.width, imgData.height);
         if (code?.data) {
           courseCodeInput.value = parseCodeFromQr(code.data);
-          courseMsg.textContent = `✅ QR code scanned: ${courseCodeInput.value}`;
+          courseMsg.textContent = `✅ Group ID scanned: ${courseCodeInput.value}`;
           courseMsg.className = "msg ok";
           stopQrCamera();
           return;
@@ -211,7 +216,7 @@ courseQrFile?.addEventListener("change", (e) => {
     const code = jsQR(data.data, data.width, data.height);
     if (code?.data) {
       courseCodeInput.value = parseCodeFromQr(code.data);
-      courseMsg.textContent = `✅ QR read from image: ${courseCodeInput.value}`;
+      courseMsg.textContent = `✅ Group ID read from image: ${courseCodeInput.value}`;
       courseMsg.className = "msg ok";
     } else {
       courseMsg.textContent = "No QR code detected in image.";
@@ -222,7 +227,7 @@ courseQrFile?.addEventListener("change", (e) => {
   img.src = URL.createObjectURL(file);
 });
 
-// --- Courses ---
+// --- Courses / Groups ---
 function saveLocalCourses() {
   localStorage.setItem(COURSES_STORAGE_KEY, JSON.stringify(coursesCache));
 }
@@ -233,9 +238,9 @@ function renderCourseSelects() {
 
   if (readingCourseSelect) {
     readingCourseSelect.innerHTML =
-      `<option value="">Select a course</option>` +
+      `<option value="">Select a group</option>` +
       coursesCache
-        .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} (${escapeHtml(c.code)})</option>`)
+        .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} · Group ID: ${escapeHtml(c.code)}</option>`)
         .join("");
     if (previousFormCourse) readingCourseSelect.value = previousFormCourse;
     else if (coursesCache.length) readingCourseSelect.value = String(coursesCache[0].id);
@@ -243,7 +248,7 @@ function renderCourseSelects() {
 
   if (filterCourseSelect) {
     filterCourseSelect.innerHTML =
-      `<option value="">All courses</option>` +
+      `<option value="">All groups</option>` +
       coursesCache
         .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`)
         .join("");
@@ -272,9 +277,9 @@ function renderCourses() {
             <h3>${escapeHtml(c.name)}</h3>
             <span class="badge">${count} readings</span>
           </header>
-          <p class="muted-link">Code: ${escapeHtml(c.code)}</p>
+          <p class="muted-link">Group ID: ${escapeHtml(c.code)}</p>
           <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="btn-ghost" data-course-qr="${escapeHtml(c.id)}">Course QR</button>
+            <button type="button" class="btn-ghost" data-course-qr="${escapeHtml(c.id)}">Group QR</button>
             <button type="button" class="btn-ghost" data-course-select="${escapeHtml(c.id)}">Use for new reading</button>
           </div>
         </article>
@@ -313,7 +318,7 @@ courseForm?.addEventListener("submit", async (e) => {
 
   const name = courseNameInput.value.trim();
   const slug = name.toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-  const code = courseCodeInput.value.trim() || `${slug || "COURSE"}-${Date.now().toString().slice(-4)}`;
+  const code = courseCodeInput.value.trim() || `${slug || "GRP"}-${Date.now().toString().slice(-4)}`;
 
   let created = { id: `local-${Date.now()}`, name, code };
 
@@ -342,7 +347,7 @@ courseForm?.addEventListener("submit", async (e) => {
 
   courseForm.reset();
   stopQrCamera();
-  courseMsg.textContent = `✅ Course "${created.name}" created.`;
+  courseMsg.textContent = `✅ Course "${created.name}" created (Group ID: ${created.code}).`;
   courseMsg.classList.add("ok");
   showQrForCourse(created);
 });
@@ -450,10 +455,10 @@ function updateSummary(readings, entregasCount = 0) {
   if (resumenEntregas) resumenEntregas.textContent = String(entregasCount);
 }
 
-function getCourseNameForReading(reading) {
+function getCourseLabelForReading(reading) {
   const courseId = reading.cursoId ?? readingCourseMap[reading.id];
   const course = coursesCache.find((c) => String(c.id) === String(courseId));
-  return course ? course.name : "Unassigned course";
+  return course ? `${course.name} (Group ID: ${course.code})` : "Unassigned group";
 }
 
 function renderReadingsList() {
@@ -466,7 +471,7 @@ function renderReadingsList() {
     : readingsCache;
 
   if (!filtered.length) {
-    listEl.innerHTML = `<p class="empty">No readings for this course yet.</p>`;
+    listEl.innerHTML = `<p class="empty">No readings for this group yet.</p>`;
     return;
   }
 
@@ -478,7 +483,7 @@ function renderReadingsList() {
           <h3>#${escapeHtml(r.id)} · ${escapeHtml(r.titulo || "Untitled")}</h3>
           <span class="badge">${escapeHtml(r.estado || "DRAFT")}</span>
         </header>
-        <p class="muted-link" style="margin-bottom:6px;">Course: ${escapeHtml(getCourseNameForReading(r))}</p>
+        <p class="muted-link" style="margin-bottom:6px;">${escapeHtml(getCourseLabelForReading(r))}</p>
         <p>${escapeHtml(r.textoIngles || "")}</p>
         <div style="margin-top: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
           <button type="button" class="btn-ghost" data-qr-id="${escapeHtml(r.id)}">Show QR</button>
@@ -524,8 +529,8 @@ form?.addEventListener("submit", async (e) => {
 
   const selectedCourseId = readingCourseSelect?.value || "";
   if (!selectedCourseId) {
-    formMsg.textContent = "❌ Create or select a course first.";
-    formMsg.classList.add("err");
+    formMsg.textContent = "❌ Create or select a group first.";
+    formMsg.className = "err";
     return;
   }
 
@@ -537,6 +542,7 @@ form?.addEventListener("submit", async (e) => {
     textoIngles: document.getElementById("textoIngles").value.trim(),
     estado: document.getElementById("estado").value,
     cursoId: Number.isNaN(Number(selectedCourseId)) ? null : Number(selectedCourseId),
+    groupId: course?.code || selectedCourseId,
     cursoRef: course?.code || selectedCourseId,
   };
 
@@ -582,7 +588,7 @@ form?.addEventListener("submit", async (e) => {
       if (!pRes.ok) throw new Error(`Reading saved, but question #${preg.orden} failed`);
     }
 
-    formMsg.textContent = `✅ Reading saved in ${course?.name || "course"}${preguntasPayload.length ? ` with ${preguntasPayload.length} question(s)` : ""}. QR ready.`;
+    formMsg.textContent = `✅ Reading saved under Group ID ${course?.code || selectedCourseId}${preguntasPayload.length ? ` with ${preguntasPayload.length} question(s)` : ""}. QR ready.`;
     formMsg.classList.add("ok");
     form.reset();
     if (readingCourseSelect) readingCourseSelect.value = selectedCourseId;
@@ -601,7 +607,7 @@ refreshBtn?.addEventListener("click", async () => {
   await loadReadings();
 });
 
-// --- Submissions ---
+// --- Submissions (stored by Group ID, not student name) ---
 async function loadAllEntregas() {
   if (!entregasList) return;
   if (!readingsCache.length) {
@@ -617,10 +623,12 @@ async function loadAllEntregas() {
         const res = await fetch(`/api/entregas/reading/${r.id}`);
         if (!res.ok) return [];
         const items = await res.json();
+        const groupId = r.cursoId ?? readingCourseMap[r.id] ?? "-";
+        const course = coursesCache.find((c) => String(c.id) === String(groupId));
         return (Array.isArray(items) ? items : []).map((e) => ({
           ...e,
           readingTitulo: r.titulo || `Reading #${r.id}`,
-          readingId: r.id,
+          groupLabel: course ? `${course.name} (${course.code})` : `Group ID: ${groupId}`,
         }));
       })
     );
@@ -629,7 +637,7 @@ async function loadAllEntregas() {
     updateSummary(readingsCache, todas.length);
 
     if (!todas.length) {
-      entregasList.innerHTML = `<p class="empty">No submissions from students yet.</p>`;
+      entregasList.innerHTML = `<p class="empty">No submissions recorded yet.</p>`;
       return;
     }
 
@@ -638,10 +646,10 @@ async function loadAllEntregas() {
         (e) => `
         <article class="reading-item">
           <header>
-            <h3>${escapeHtml(e.alumnoNombre || "Anonymous student")}</h3>
+            <h3>${escapeHtml(e.groupLabel)}</h3>
             <span class="badge">Attempt ${escapeHtml(e.numeroIntento ?? 1)}</span>
           </header>
-          <p>Submitted <strong>${escapeHtml(e.readingTitulo)}</strong> · Code: ${escapeHtml(e.codigoConsultaHash || "-")}</p>
+          <p>Submitted for <strong>${escapeHtml(e.readingTitulo)}</strong> · Code: ${escapeHtml(e.codigoConsultaHash || "-")}</p>
         </article>
       `
       )
