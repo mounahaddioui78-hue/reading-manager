@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -17,10 +17,10 @@
 
       <nav class="nav">
         <button type="button" class="nav-item active" data-view="dashboard">Dashboard</button>
-        <button type="button" class="nav-item" data-view="readings">Lecturas</button>
-        <button type="button" class="nav-item" data-view="create">Nueva lectura</button>
-        <button type="button" class="nav-item" data-view="reports">Entregas</button>
-        <button type="button" class="nav-item" data-view="settings">Ajustes</button>
+        <button type="button" class="nav-item" data-view="readings">Readings</button>
+        <button type="button" class="nav-item" data-view="create">New reading</button>
+        <button type="button" class="nav-item" data-view="reports">Submissions</button>
+        <button type="button" class="nav-item" data-view="settings">Settings</button>
       </nav>
     </aside>
 
@@ -29,87 +29,87 @@
       <header class="topbar">
         <h1 id="page-title">Dashboard</h1>
         <div class="topbar-actions">
-          <button id="btn-refresh" type="button" class="btn-ghost">Recargar</button>
-          <button id="theme-toggle" type="button" class="theme-pill" aria-label="Cambiar tema">
+          <button id="btn-refresh" type="button" class="btn-ghost">Reload</button>
+          <button id="theme-toggle" type="button" class="theme-pill" aria-label="Toggle theme">
             <span class="theme-knob"></span>
           </button>
         </div>
       </header>
 
       <main class="content-grid">
-        <!-- Columna central -->
+        <!-- Center column -->
         <section class="center-col">
-          <!-- Fila superior: Banner + KPIs -->
+          <!-- Top row: Banner + KPIs -->
           <div class="top-cards" data-section="dashboard readings create">
             <div class="welcome-banner">
-              <h2>¡Hola, profe!</h2>
-              <p id="banner-summary">Panel conectado a tu API en :8091 listo para gestionar lecturas.</p>
+              <h2>Hi, teacher!</h2>
+              <p id="banner-summary">Panel connected to your API on :8092 ready to manage readings.</p>
             </div>
 
             <div class="kpi-card">
               <div class="kpi-box">
                 <span class="kpi-icon">📖</span>
                 <strong id="kpi-total">0</strong>
-                <small>Total Lecturas</small>
+                <small>Total Readings</small>
               </div>
               <div class="kpi-divider"></div>
               <div class="kpi-box">
                 <span class="kpi-icon">✅</span>
                 <strong id="kpi-published">0</strong>
-                <small>Publicadas</small>
+                <small>Published</small>
               </div>
             </div>
           </div>
 
-          <!-- Vista previa QR de lectura -->
+          <!-- QR preview -->
           <div class="panel" id="qr-preview" style="display: none;">
             <div class="panel-head">
-              <h2 id="qr-title">Código QR</h2>
-              <button id="btn-close-qr" type="button" class="btn-ghost">Cerrar</button>
+              <h2 id="qr-title">QR Code</h2>
+              <button id="btn-close-qr" type="button" class="btn-ghost">Close</button>
             </div>
             <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center;">
               <img
                 id="qr-img"
-                alt="Código QR"
+                alt="QR Code"
                 width="180"
                 height="180"
                 style="border-radius: 12px; background: #fff; padding: 8px; border: 1px solid rgba(0,0,0,0.08);"
               />
               <div style="flex: 1; min-width: 220px;">
-                <p class="muted-link" style="margin-bottom: 6px;">Escanea desde el móvil para abrir la lectura:</p>
+                <p class="muted-link" style="margin-bottom: 6px;">Scan from a phone to open the reading:</p>
                 <input id="qr-url-input" type="text" readonly style="width: 100%; margin-bottom: 10px;" />
                 <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                  <button id="btn-copy-qr-url" type="button" class="btn-primary">Copiar enlace</button>
+                  <button id="btn-copy-qr-url" type="button" class="btn-primary">Copy link</button>
                   <span id="qr-copy-msg" class="msg"></span>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- Listado de lecturas -->
+          <!-- Readings list -->
           <div class="panel" id="readings-panel" data-section="dashboard readings">
             <div class="panel-head">
-              <h2>Lecturas creadas</h2>
+              <h2>Created readings</h2>
               <span id="readings-count" class="muted-link">0 items</span>
             </div>
             <div id="readings-list" class="list">
-              <p class="empty">Cargando lecturas...</p>
+              <p class="empty">Loading readings...</p>
             </div>
           </div>
 
-          <!-- Formulario crear lectura + preguntas en el mismo sitio -->
+          <!-- Create reading + questions form -->
           <div class="panel" id="create-panel" data-section="dashboard create">
             <div class="panel-head">
-              <h2>Nueva lectura y preguntas</h2>
+              <h2>New reading and questions</h2>
             </div>
             <form id="reading-form" class="form-grid">
               <div class="field">
-                <label for="profesorId">ID Profesor</label>
-                <input type="number" id="profesorId" required min="1" placeholder="Ej: 1" />
+                <label for="profesorId">Teacher ID</label>
+                <input type="number" id="profesorId" required min="1" placeholder="e.g. 1" />
               </div>
 
               <div class="field">
-                <label for="estado">Estado</label>
+                <label for="estado">Status</label>
                 <select id="estado">
                   <option value="DRAFT">DRAFT</option>
                   <option value="SCHEDULED">SCHEDULED</option>
@@ -119,108 +119,130 @@
               </div>
 
               <div class="field full">
-                <label for="titulo">Título</label>
-                <input type="text" id="titulo" required placeholder="Ej: Capítulo 1" />
+                <label for="cursoQrInput">Course / Class (QR or manual)</label>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <input
+                    type="text"
+                    id="cursoQrInput"
+                    placeholder="Scan a QR code or enter course code (e.g. 2B-ENG)"
+                    style="flex:1; min-width:220px;"
+                  />
+                  <button type="button" id="btn-scan-qr" class="btn-ghost">Scan QR</button>
+                  <label class="btn-ghost" style="cursor:pointer; margin:0; display:inline-flex; align-items:center;">
+                    Upload QR
+                    <input type="file" id="qr-file-input" accept="image/*" hidden />
+                  </label>
+                </div>
+                <div id="qr-camera-box" style="display:none; margin-top:8px;">
+                  <video id="qr-video" playsinline style="max-width:320px; border-radius:10px; border:1px solid #ccc;"></video>
+                  <button type="button" id="btn-stop-qr" class="btn-ghost" style="margin-top:6px;">Close camera</button>
+                </div>
+                <small id="qr-curso-msg" class="muted-link"></small>
               </div>
 
               <div class="field full">
-                <label for="textoIngles">Texto en inglés</label>
-                <textarea id="textoIngles" rows="4" required placeholder="Pega aquí el texto..."></textarea>
+                <label for="titulo">Title</label>
+                <input type="text" id="titulo" required placeholder="e.g. Chapter 1" />
               </div>
 
-              <!-- Preguntas integradas -->
+              <div class="field full">
+                <label for="textoIngles">English text</label>
+                <textarea id="textoIngles" rows="4" required placeholder="Paste the text here..."></textarea>
+              </div>
+
+              <!-- Integrated questions -->
               <div class="field full">
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
-                  <label style="margin:0;">Preguntas de esta lectura</label>
-                  <button type="button" id="btn-add-pregunta" class="btn-ghost">+ Añadir pregunta</button>
+                  <label style="margin:0;">Questions for this reading</label>
+                  <button type="button" id="btn-add-pregunta" class="btn-ghost">+ Add question</button>
                 </div>
                 <div id="preguntas-builder" class="list"></div>
               </div>
 
               <div class="field full">
-                <button type="submit" class="btn-primary">Guardar lectura y preguntas</button>
+                <button type="submit" class="btn-primary">Save reading and questions</button>
                 <p id="form-msg" class="msg"></p>
               </div>
             </form>
           </div>
 
-          <!-- Panel de entregas -->
+          <!-- Submissions panel -->
           <div class="panel" id="entregas-panel" data-section="dashboard reports">
             <div class="panel-head">
-              <h2>Entregas</h2>
-              <button id="btn-refresh-entregas" type="button" class="btn-ghost">Actualizar</button>
+              <h2>Submissions</h2>
+              <button id="btn-refresh-entregas" type="button" class="btn-ghost">Refresh</button>
             </div>
             <div id="entregas-list" class="list">
-              <p class="empty">Cargando entregas...</p>
+              <p class="empty">Loading submissions...</p>
             </div>
           </div>
 
-          <!-- Panel de ajustes -->
+          <!-- Settings panel -->
           <div class="panel" id="settings-panel" data-section="settings" style="display: none;">
             <div class="panel-head">
-              <h2>Ajustes</h2>
+              <h2>Settings</h2>
             </div>
             <div class="form-grid" style="margin-bottom: 14px;">
               <div class="field full">
-                <label for="qrHostInput">Host / IP para el QR del móvil (opcional)</label>
+                <label for="qrHostInput">Host / IP for student QR (optional)</label>
                 <input
                   type="text"
                   id="qrHostInput"
-                  placeholder="Ej: http://192.168.1.25:8091 (vacío = origen actual)"
+                  placeholder="e.g. http://192.168.1.25:8092 (empty = current origin)"
                 />
               </div>
             </div>
             <div class="mini-stack">
               <div class="mini-item tint-lavender">
                 <div>
-                  <strong>Base de datos</strong>
-                  <small>reading_manager (MySQL + HikariPool)</small>
+                  <strong>Database</strong>
+                  <small>railway (MySQL + HikariPool)</small>
                 </div>
-                <span>Activo</span>
+                <span>Active</span>
               </div>
               <div class="mini-item tint-blue">
                 <div>
-                  <strong>Puerto actual</strong>
-                  <small>http://localhost:8091</small>
+                  <strong>Current port</strong>
+                  <small>http://localhost:8092</small>
                 </div>
-                <span>8091</span>
+                <span>8092</span>
               </div>
             </div>
           </div>
         </section>
 
-        <!-- Columna derecha: solo resumen de lo guardado -->
+        <!-- Right column: summary -->
         <aside class="right-col">
           <div class="panel">
             <div class="panel-head">
-              <h2>Resumen</h2>
+              <h2>Summary</h2>
             </div>
             <div class="mini-stack">
               <div class="mini-item tint-blue">
                 <div>
-                  <strong>Lecturas guardadas</strong>
-                  <small>Total en tu base de datos</small>
+                  <strong>Saved readings</strong>
+                  <small>Total in your database</small>
                 </div>
                 <span id="resumen-lecturas">0</span>
               </div>
               <div class="mini-item tint-green">
                 <div>
-                  <strong>Publicadas</strong>
-                  <small>Listas con QR para alumnos</small>
+                  <strong>Published</strong>
+                  <small>Ready with QR for students</small>
                 </div>
                 <span id="resumen-publicadas">0</span>
               </div>
               <div class="mini-item tint-lavender">
                 <div>
-                  <strong>Borradores</strong>
-                  <small>Pendientes de publicar</small>
+                  <strong>Drafts</strong>
+                  <small>Pending publication</small>
                 </div>
                 <span id="resumen-borradores">0</span>
               </div>
               <div class="mini-item tint-pink">
                 <div>
-                  <strong>Entregas recibidas</strong>
-                  <small>Alumnos que han entregado</small>
+                  <strong>Submissions received</strong>
+                  <small>Students who submitted</small>
                 </div>
                 <span id="resumen-entregas">0</span>
               </div>
@@ -231,6 +253,7 @@
     </div>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
   <script src="app.js"></script>
   <script>
     const toggle = document.getElementById("theme-toggle");
@@ -240,10 +263,10 @@
 
     const viewTitles = {
       dashboard: "Dashboard",
-      readings: "Lecturas",
-      create: "Nueva lectura",
-      reports: "Entregas",
-      settings: "Ajustes",
+      readings: "Readings",
+      create: "New reading",
+      reports: "Submissions",
+      settings: "Settings",
     };
 
     const sections = [...document.querySelectorAll("[data-section]")];
