@@ -538,12 +538,148 @@ function renderReadingsList() {
         <p>${escapeHtml(r.textoIngles || "")}</p>
         <div style="margin-top: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
           <button type="button" class="btn-ghost" data-open-id="${escapeHtml(r.id)}">Open</button>
+          <button type="button" class="btn-ghost" data-edit-id="${escapeHtml(r.id)}">Edit</button>
           <button type="button" class="btn-ghost" data-qr-id="${escapeHtml(r.id)}">Show QR</button>
+          <button type="button" class="btn-ghost" data-delete-id="${escapeHtml(r.id)}" style="color:var(--danger);">Delete</button>
         </div>
       </article>
     `
     )
     .join("");
+}
+
+function openEditReadingModal(readingId) {
+  const reading = readingsCache.find((r) => Number(r.id) === Number(readingId));
+  if (!reading) return;
+
+  let modal = document.getElementById("edit-reading-modal");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "edit-reading-modal";
+    modal.style.cssText =
+      "position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9999;";
+    modal.innerHTML = `
+      <div style="background:var(--card-bg);color:var(--text);max-width:680px;width:100%;max-height:90vh;overflow:auto;border-radius:16px;padding:24px;box-shadow:0 20px 50px rgba(0,0,0,.25);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px;">
+          <h2 style="margin:0;">Edit reading</h2>
+          <button type="button" id="er-close" class="btn-ghost">Close</button>
+        </div>
+        <form id="er-form" class="form-grid">
+          <input type="hidden" id="er-id" />
+          <div class="field">
+            <label for="er-course">Course</label>
+            <select id="er-course"></select>
+          </div>
+          <div class="field">
+            <label for="er-estado">Status</label>
+            <select id="er-estado">
+              <option value="PUBLISHED">PUBLISHED</option>
+              <option value="DRAFT">DRAFT</option>
+              <option value="SCHEDULED">SCHEDULED</option>
+              <option value="CLOSED">CLOSED</option>
+            </select>
+          </div>
+          <div class="field full">
+            <label for="er-titulo">Title</label>
+            <input type="text" id="er-titulo" required />
+          </div>
+          <div class="field full">
+            <label for="er-texto">Text</label>
+            <textarea id="er-texto" rows="6" required></textarea>
+          </div>
+          <div class="field full" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <button type="submit" class="btn-primary">Save changes</button>
+            <span id="er-msg" class="msg" style="margin:0;"></span>
+          </div>
+        </form>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal || e.target.id === "er-close") {
+        modal.style.display = "none";
+      }
+    });
+
+    document.getElementById("er-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = Number(document.getElementById("er-id").value);
+      const selectedCourseId = document.getElementById("er-course").value;
+      const msgEl = document.getElementById("er-msg");
+      msgEl.textContent = "Saving...";
+      msgEl.className = "msg";
+
+      const payload = {
+        titulo: document.getElementById("er-titulo").value.trim(),
+        textoIngles: document.getElementById("er-texto").value.trim(),
+        estado: document.getElementById("er-estado").value,
+      };
+
+      try {
+        const res = await fetch(`/api/readings/${id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        if (selectedCourseId) {
+          readingCourseMap[id] = selectedCourseId;
+          localStorage.setItem(READING_COURSE_MAP_KEY, JSON.stringify(readingCourseMap));
+        }
+
+        modal.style.display = "none";
+        await loadReadings();
+      } catch (err) {
+        msgEl.textContent = `Could not update: ${err.message}`;
+        msgEl.className = "msg err";
+      }
+    });
+  }
+
+  const courseSelect = document.getElementById("er-course");
+  courseSelect.innerHTML =
+    `<option value="">Unassigned course</option>` +
+    coursesCache
+      .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`)
+      .join("");
+
+  document.getElementById("er-id").value = reading.id;
+  document.getElementById("er-titulo").value = reading.titulo || "";
+  document.getElementById("er-texto").value = reading.textoIngles || "";
+  document.getElementById("er-estado").value = reading.estado || "DRAFT";
+  courseSelect.value = String(reading.cursoId ?? readingCourseMap[reading.id] ?? "");
+  document.getElementById("er-msg").textContent = "";
+
+  modal.style.display = "flex";
+}
+
+async function deleteReadingById(readingId) {
+  const reading = readingsCache.find((r) => Number(r.id) === Number(readingId));
+  if (!reading) return;
+  if (!window.confirm(`Delete reading "${reading.titulo || "Untitled"}"?`)) return;
+
+  try {
+    const res = await fetch(`/api/readings/${readingId}`, { method: "DELETE" });
+    if (res.status === 409) {
+      const msg = await res.text();
+      alert(msg || "Cannot delete this reading because it still has questions or submissions.");
+      return;
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+    delete readingCourseMap[readingId];
+    localStorage.setItem(READING_COURSE_MAP_KEY, JSON.stringify(readingCourseMap));
+
+    if (qrPreview && qrTitle?.textContent === `QR · ${reading.titulo || "Reading"}`) {
+      qrPreview.style.display = "none";
+    }
+
+    await loadReadings();
+  } catch (err) {
+    alert(`Could not delete reading: ${err.message}`);
+  }
 }
 
 async function openReadingModal(readingId) {
@@ -633,9 +769,22 @@ listEl?.addEventListener("click", (e) => {
     openReadingModal(Number(openBtn.dataset.openId));
     return;
   }
-  const btn = e.target.closest("[data-qr-id]");
-  if (!btn) return;
-  const id = Number(btn.dataset.qrId);
+
+  const editBtn = e.target.closest("[data-edit-id]");
+  if (editBtn) {
+    openEditReadingModal(Number(editBtn.dataset.editId));
+    return;
+  }
+
+  const deleteBtn = e.target.closest("[data-delete-id]");
+  if (deleteBtn) {
+    deleteReadingById(Number(deleteBtn.dataset.deleteId));
+    return;
+  }
+
+  const qrBtn = e.target.closest("[data-qr-id]");
+  if (!qrBtn) return;
+  const id = Number(qrBtn.dataset.qrId);
   const reading = readingsCache.find((r) => Number(r.id) === id);
   if (reading) showQrForReading(reading);
 });
