@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Reading Manager — Dashboard</title>
+  <title>Reading Manager</title>
   <link rel="stylesheet" href="styles.css" />
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#111827" />
@@ -26,70 +26,65 @@
         <button type="button" class="nav-btn" data-view="create">New reading</button>
         <button type="button" class="nav-btn" data-view="submissions">Submissions</button>
       </nav>
-      <div class="field" style="margin-top: 16px;">
-        <label for="qrHostInput">QR base URL (optional)</label>
-        <input type="text" id="qrHostInput" placeholder="https://tu-app.up.railway.app" />
-      </div>
+      <input type="hidden" id="qrHostInput" value="" />
     </aside>
 
     <div class="main-wrap">
       <header class="topbar">
         <h1>Dashboard</h1>
-        <div style="display: flex; gap: 8px;">
-          <button type="button" id="btn-refresh" class="btn-ghost">Reload</button>
-        </div>
+        <button type="button" id="btn-refresh" class="btn-ghost">Reload</button>
       </header>
 
       <main class="content-grid">
         <section class="center-col">
+          <!-- Courses -->
           <div class="panel" data-section="courses">
             <div class="panel-head">
-              <h2>Courses & Groups</h2>
+              <h2>Courses</h2>
               <span id="courses-count" class="badge">0 courses</span>
             </div>
 
             <form id="course-form" class="form-grid">
               <div class="field">
-                <label for="courseName">Course / Group name</label>
-                <input type="text" id="courseName" required placeholder="e.g. 2nd Bachillerato A" />
+                <label for="courseName">Name</label>
+                <input type="text" id="courseName" required placeholder="2nd Bachillerato A" />
               </div>
               <div class="field">
-                <label for="courseCode">Group ID</label>
-                <input type="text" id="courseCode" placeholder="Optional, auto-generated if empty" />
+                <label for="courseCode">Group code</label>
+                <input type="text" id="courseCode" placeholder="Auto" />
               </div>
-              <div class="field full" style="display: flex; gap: 8px; flex-wrap: wrap;">
-                <button type="submit" class="btn-primary">Create course</button>
+              <div class="field full" style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="submit" class="btn-primary">Create</button>
                 <button type="button" id="btn-scan-course-qr" class="btn-ghost">Scan QR</button>
-                <label class="btn-ghost" style="cursor: pointer; margin: 0;">
+                <label class="btn-ghost" style="cursor:pointer; margin:0;">
                   Upload QR
-                  <input type="file" id="course-qr-file" accept="image/*" style="display: none;" />
+                  <input type="file" id="course-qr-file" accept="image/*" style="display:none;" />
                 </label>
               </div>
               <p id="course-msg" class="msg full"></p>
             </form>
 
-            <div id="qr-camera-box" style="display: none; margin-top: 12px;">
-              <video id="qr-video" playsinline style="width: 100%; max-width: 360px; border-radius: 8px;"></video>
-              <div style="margin-top: 8px;">
-                <button type="button" id="btn-stop-qr" class="btn-ghost">Stop camera</button>
+            <div id="qr-camera-box" style="display:none; margin-top:12px;">
+              <video id="qr-video" playsinline style="width:100%; max-width:340px; border-radius:8px;"></video>
+              <div style="margin-top:8px;">
+                <button type="button" id="btn-stop-qr" class="btn-ghost">Stop</button>
               </div>
             </div>
 
-            <div id="courses-list" class="list" style="margin-top: 14px;"></div>
+            <div id="courses-list" class="list" style="margin-top:12px;"></div>
           </div>
 
+          <!-- New reading -->
           <div class="panel" data-section="create">
             <div class="panel-head">
               <h2>New reading</h2>
             </div>
 
             <form id="reading-form" class="form-grid">
+              <input type="hidden" id="profesorId" value="2" />
+
               <div class="field">
-                <label for="profesorId">Professor ID</label>
-                <input type="number" id="profesorId" required value="2" />
-              </div>
-              <div class="field">
-                <label for="readingCourseSelect">Group</label>
+                <label for="readingCourseSelect">Course</label>
                 <select id="readingCourseSelect"></select>
               </div>
               <div class="field">
@@ -101,56 +96,59 @@
               </div>
               <div class="field full">
                 <label for="titulo">Title</label>
-                <input type="text" id="titulo" required placeholder="e.g. Reading 1" />
+                <input type="text" id="titulo" required placeholder="Reading 1" />
               </div>
               <div class="field full">
-                <label for="textoIngles">Reading text</label>
-                <textarea id="textoIngles" rows="4" required placeholder="Paste the English text..."></textarea>
+                <label for="textoIngles">Text</label>
+                <textarea id="textoIngles" rows="4" required placeholder="Write the reading text..."></textarea>
               </div>
 
               <div class="field full">
-                <div class="panel-head" style="margin-bottom: 8px;">
+                <div class="panel-head" style="margin-bottom:8px;">
                   <h3>Questions</h3>
-                  <button type="button" id="btn-add-pregunta" class="btn-ghost">+ Add question</button>
+                  <button type="button" id="btn-add-pregunta" class="btn-ghost">+ Add</button>
                 </div>
                 <div id="preguntas-builder" class="list"></div>
               </div>
 
               <div class="field full">
-                <button type="submit" class="btn-primary">Save reading</button>
+                <button type="submit" class="btn-primary">Save</button>
                 <p id="form-msg" class="msg"></p>
               </div>
             </form>
           </div>
 
-          <div id="qr-preview" class="panel" style="display: none;">
+          <!-- QR preview -->
+          <div id="qr-preview" class="panel" style="display:none;">
             <div class="panel-head">
-              <h2 id="qr-title">QR Code</h2>
+              <h2 id="qr-title">QR</h2>
               <button type="button" id="btn-close-qr" class="btn-ghost">Close</button>
             </div>
-            <div style="display: flex; gap: 16px; align-items: center; flex-wrap: wrap;">
-              <img id="qr-img" alt="QR code" width="180" height="180" />
-              <div style="flex: 1; min-width: 220px;">
+            <div style="display:flex; gap:16px; align-items:center; flex-wrap:wrap;">
+              <img id="qr-img" alt="QR code" width="160" height="160" />
+              <div style="flex:1; min-width:200px;">
                 <input type="text" id="qr-url-input" readonly />
-                <div style="margin-top: 8px; display: flex; gap: 8px; align-items: center;">
-                  <button type="button" id="btn-copy-qr-url" class="btn-ghost">Copy URL</button>
+                <div style="margin-top:8px; display:flex; gap:8px; align-items:center;">
+                  <button type="button" id="btn-copy-qr-url" class="btn-ghost">Copy</button>
                   <span id="qr-copy-msg" class="msg"></span>
                 </div>
               </div>
             </div>
           </div>
 
+          <!-- Readings -->
           <div class="panel" data-section="dashboard">
             <div class="panel-head">
               <h2>Readings</h2>
-              <div style="display: flex; gap: 8px; align-items: center;">
+              <div style="display:flex; gap:8px; align-items:center;">
                 <select id="filterCourseSelect"></select>
-                <span id="readings-count" class="badge">0 items</span>
+                <span id="readings-count" class="badge">0</span>
               </div>
             </div>
             <div id="readings-list" class="list"></div>
           </div>
 
+          <!-- Submissions -->
           <div class="panel" data-section="submissions">
             <div class="panel-head">
               <h2>Submissions</h2>
@@ -165,10 +163,12 @@
             <div class="panel-head">
               <h2>Summary</h2>
             </div>
-            <p>Total readings: <strong id="kpi-total">0</strong> (<span id="resumen-lecturas">0</span>)</p>
-            <p>Published: <strong id="kpi-published">0</strong> (<span id="resumen-publicadas">0</span>)</p>
+            <p>Readings: <strong id="kpi-total">0</strong></p>
+            <p>Published: <strong id="kpi-published">0</strong></p>
             <p>Drafts: <strong id="resumen-borradores">0</strong></p>
             <p>Submissions: <strong id="resumen-entregas">0</strong></p>
+            <span id="resumen-lecturas" style="display:none;">0</span>
+            <span id="resumen-publicadas" style="display:none;">0</span>
           </div>
         </aside>
       </main>
