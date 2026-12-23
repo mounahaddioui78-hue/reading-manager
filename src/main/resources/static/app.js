@@ -303,7 +303,7 @@ async function loadCourses() {
       }
     }
   } catch {
-    // Fallback to localStorage if backend endpoint is not ready yet
+    // Fallback to localStorage
   }
   coursesCache = JSON.parse(localStorage.getItem(COURSES_STORAGE_KEY) || "[]");
   renderCourses();
@@ -335,7 +335,7 @@ courseForm?.addEventListener("submit", async (e) => {
       };
     }
   } catch {
-    // Keep local course if API is not wired yet
+    // Keep local course
   }
 
   coursesCache.push(created);
@@ -368,7 +368,7 @@ coursesListEl?.addEventListener("click", (e) => {
 
 filterCourseSelect?.addEventListener("change", renderReadingsList);
 
-// --- Questions builder (radio per question so one option is clearly marked correct) ---
+// --- Questions builder ---
 function addPreguntaCard(ordenInicial = null) {
   if (!preguntasBuilder) return;
   const index = preguntasBuilder.children.length + 1;
@@ -400,21 +400,40 @@ function addPreguntaCard(ordenInicial = null) {
       </div>
       <div class="field full preg-opciones">
         <label>Options (select the correct one)</label>
-        <div style="display:flex;gap:8px;margin-bottom:6px;">
-          <input type="text" class="op-texto" placeholder="Option A" style="flex:1;" />
-          <label style="display:flex;align-items:center;gap:4px;"><input type="radio" name="${radioGroup}" class="op-ok" checked /> Correct</label>
-        </div>
-        <div style="display:flex;gap:8px;margin-bottom:6px;">
-          <input type="text" class="op-texto" placeholder="Option B" style="flex:1;" />
-          <label style="display:flex;align-items:center;gap:4px;"><input type="radio" name="${radioGroup}" class="op-ok" /> Correct</label>
-        </div>
-        <div style="display:flex;gap:8px;">
-          <input type="text" class="op-texto" placeholder="Option C (optional)" style="flex:1;" />
-          <label style="display:flex;align-items:center;gap:4px;"><input type="radio" name="${radioGroup}" class="op-ok" /> Correct</label>
-        </div>
+        ${["Option A", "Option B", "Option C (optional)"]
+          .map(
+            (ph, idx) => `
+          <div class="op-row" style="display:flex;gap:8px;margin-bottom:6px;align-items:center;">
+            <input type="text" class="op-texto" placeholder="${ph}" style="flex:1;" />
+            <input type="radio" name="${radioGroup}" class="op-ok" ${idx === 0 ? "checked" : ""} style="width:18px;height:18px;cursor:pointer;" />
+            <button type="button" class="btn-ghost btn-set-ok" style="padding:4px 8px;">${idx === 0 ? "✅ Correct" : "Set correct"}</button>
+          </div>
+        `
+          )
+          .join("")}
       </div>
     </div>
   `;
+
+  const rows = [...card.querySelectorAll(".op-row")];
+  const syncButtons = (activeIdx) => {
+    rows.forEach((row, i) => {
+      const radio = row.querySelector(".op-ok");
+      const btn = row.querySelector(".btn-set-ok");
+      const isActive = i === activeIdx;
+      radio.checked = isActive;
+      btn.textContent = isActive ? "✅ Correct" : "Set correct";
+    });
+  };
+
+  rows.forEach((row, i) => {
+    row.querySelector(".op-ok").addEventListener("change", () => syncButtons(i));
+    row.querySelector(".btn-set-ok").addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      syncButtons(i);
+    });
+  });
 
   const tipoSelect = card.querySelector(".preg-tipo");
   const opcionesBox = card.querySelector(".preg-opciones");
@@ -623,12 +642,12 @@ form?.addEventListener("submit", async (e) => {
 
       let opciones = [];
       if (tipo !== "ABIERTA") {
-        const textos = [...card.querySelectorAll(".op-texto")];
-        const oks = [...card.querySelectorAll(".op-ok")];
-        opciones = textos
-          .map((inp, idx) => {
-            const isOk = Boolean(oks[idx]?.checked);
-            return { texto: inp.value.trim(), correcta: isOk, esCorrecta: isOk };
+        const rows = [...card.querySelectorAll(".op-row")];
+        opciones = rows
+          .map((row) => {
+            const texto = row.querySelector(".op-texto")?.value.trim() || "";
+            const isOk = Boolean(row.querySelector(".op-ok")?.checked);
+            return { texto, correcta: isOk, esCorrecta: isOk };
           })
           .filter((o) => o.texto.length > 0);
       }
@@ -677,7 +696,6 @@ refreshBtn?.addEventListener("click", async () => {
   await loadReadings();
 });
 
-// --- Submissions (stored under student name) ---
 async function loadAllEntregas() {
   if (!entregasList) return;
   if (!readingsCache.length) {
@@ -738,6 +756,15 @@ async function loadAllEntregas() {
 }
 
 refreshEntregasBtn?.addEventListener("click", loadAllEntregas);
+
+document.querySelectorAll(".nav-btn[data-view]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    const target = document.querySelector(`[data-section="${btn.dataset.view}"]`);
+    target?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+});
 
 addPreguntaCard(1);
 loadCourses().then(loadReadings);
