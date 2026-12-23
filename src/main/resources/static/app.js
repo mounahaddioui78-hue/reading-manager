@@ -185,7 +185,7 @@ btnScanCourseQr?.addEventListener("click", async () => {
         const code = jsQR(imgData.data, imgData.width, imgData.height);
         if (code?.data) {
           courseCodeInput.value = parseCodeFromQr(code.data);
-          courseMsg.textContent = `✅ Group ID scanned: ${courseCodeInput.value}`;
+          courseMsg.textContent = `✅ Group ID scanned`;
           courseMsg.className = "msg ok";
           stopQrCamera();
           return;
@@ -214,7 +214,7 @@ courseQrFile?.addEventListener("change", (e) => {
     const code = jsQR(data.data, data.width, data.height);
     if (code?.data) {
       courseCodeInput.value = parseCodeFromQr(code.data);
-      courseMsg.textContent = `✅ Group ID read from image: ${courseCodeInput.value}`;
+      courseMsg.textContent = `✅ Group ID read from image`;
       courseMsg.className = "msg ok";
     } else {
       courseMsg.textContent = "No QR code detected in image.";
@@ -345,7 +345,7 @@ courseForm?.addEventListener("submit", async (e) => {
 
   courseForm.reset();
   stopQrCamera();
-  courseMsg.textContent = `✅ Course "${created.name}" created (Group ID: ${created.code}).`;
+  courseMsg.textContent = `✅ Course created`;
   courseMsg.classList.add("ok");
   showQrForCourse(created);
 });
@@ -438,7 +438,7 @@ function addPreguntaCard(ordenInicial = null) {
   const tipoSelect = card.querySelector(".preg-tipo");
   const opcionesBox = card.querySelector(".preg-opciones");
   tipoSelect.addEventListener("change", () => {
-    opcionesBox.style.display = tipoSelect.value === "ABIERTA" ? "none" : "";
+    opcionesBox.style.display = tipoSelect.value === "OPEN" ? "none" : "";
   });
 
   card.querySelector(".btn-remove-preg").addEventListener("click", () => {
@@ -677,7 +677,7 @@ form?.addEventListener("submit", async (e) => {
       if (!pRes.ok) throw new Error(`Reading saved, but question #${preg.orden} failed`);
     }
 
-    formMsg.textContent = `✅ Reading saved under Group ID ${course?.code || selectedCourseId}${preguntasPayload.length ? ` with ${preguntasPayload.length} question(s)` : ""}. QR ready.`;
+    formMsg.textContent = `✅ Reading saved`;
     formMsg.classList.add("ok");
     form.reset();
     if (readingCourseSelect) readingCourseSelect.value = selectedCourseId;
@@ -744,7 +744,7 @@ async function openEntregaModal(entregaId) {
   document.getElementById("em-detalle").innerHTML = detalle.length
     ? detalle
         .map((d, idx) => {
-          const isOpen = String(d.tipo || "").toUpperCase() === "ABIERTA";
+          const isOpen = String(d.tipo || "").toUpperCase() === "OPEN";
           const badge = d.pendienteRevision ? "Pending review" : d.correcta ? "Correct" : "Incorrect";
           return `
             <article class="reading-item" style="margin-bottom:10px;">
