@@ -159,7 +159,7 @@ btnStopQr?.addEventListener("click", stopQrCamera);
 
 btnScanCourseQr?.addEventListener("click", async () => {
   if (!navigator.mediaDevices?.getUserMedia || typeof jsQR !== "function") {
-    courseMsg.textContent = "Camera unavailable; use Upload QR or type a Group ID.";
+    courseMsg.textContent = "Camera unavailable; use Upload QR or enter a code.";
     courseMsg.className = "msg err";
     return;
   }
@@ -169,7 +169,7 @@ btnScanCourseQr?.addEventListener("click", async () => {
     qrVideo.srcObject = qrStream;
     await qrVideo.play();
     qrCameraBox.style.display = "";
-    courseMsg.textContent = "Point camera at the Group ID QR code...";
+    courseMsg.textContent = "Point camera at the QR code...";
     courseMsg.className = "msg";
 
     const canvas = document.createElement("canvas");
@@ -185,7 +185,7 @@ btnScanCourseQr?.addEventListener("click", async () => {
         const code = jsQR(imgData.data, imgData.width, imgData.height);
         if (code?.data) {
           courseCodeInput.value = parseCodeFromQr(code.data);
-          courseMsg.textContent = `✅ Group ID scanned`;
+          courseMsg.textContent = "✅ QR scanned";
           courseMsg.className = "msg ok";
           stopQrCamera();
           return;
@@ -214,7 +214,7 @@ courseQrFile?.addEventListener("change", (e) => {
     const code = jsQR(data.data, data.width, data.height);
     if (code?.data) {
       courseCodeInput.value = parseCodeFromQr(code.data);
-      courseMsg.textContent = `✅ Group ID read from image`;
+      courseMsg.textContent = "✅ QR read from image";
       courseMsg.className = "msg ok";
     } else {
       courseMsg.textContent = "No QR code detected in image.";
@@ -236,9 +236,9 @@ function renderCourseSelects() {
 
   if (readingCourseSelect) {
     readingCourseSelect.innerHTML =
-      `<option value="">Select a group</option>` +
+      `<option value="">Select a course</option>` +
       coursesCache
-        .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} · Group ID: ${escapeHtml(c.code)}</option>`)
+        .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`)
         .join("");
     if (previousFormCourse) readingCourseSelect.value = previousFormCourse;
     else if (coursesCache.length) readingCourseSelect.value = String(coursesCache[0].id);
@@ -246,7 +246,7 @@ function renderCourseSelects() {
 
   if (filterCourseSelect) {
     filterCourseSelect.innerHTML =
-      `<option value="">All groups</option>` +
+      `<option value="">All courses</option>` +
       coursesCache
         .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`)
         .join("");
@@ -275,10 +275,10 @@ function renderCourses() {
             <h3>${escapeHtml(c.name)}</h3>
             <span class="badge">${count} readings</span>
           </header>
-          <p class="muted-link">Group ID: ${escapeHtml(c.code)}</p>
           <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="btn-ghost" data-course-qr="${escapeHtml(c.id)}">Group QR</button>
             <button type="button" class="btn-ghost" data-course-select="${escapeHtml(c.id)}">Use for new reading</button>
+            <button type="button" class="btn-ghost" data-course-delete="${escapeHtml(c.id)}">Delete</button>
           </div>
         </article>
       `;
@@ -294,7 +294,7 @@ async function loadCourses() {
       if (Array.isArray(data)) {
         coursesCache = data.map((c) => ({
           id: c.id,
-          name: c.nombre || c.name || `Course #${c.id}`,
+          name: c.nombre || c.name || "Course",
           code: c.codigo || c.code || String(c.id),
         }));
         saveLocalCourses();
@@ -345,12 +345,12 @@ courseForm?.addEventListener("submit", async (e) => {
 
   courseForm.reset();
   stopQrCamera();
-  courseMsg.textContent = `✅ Course created`;
+  courseMsg.textContent = "✅ Course created";
   courseMsg.classList.add("ok");
   showQrForCourse(created);
 });
 
-coursesListEl?.addEventListener("click", (e) => {
+coursesListEl?.addEventListener("click", async (e) => {
   const qrBtn = e.target.closest("[data-course-qr]");
   if (qrBtn) {
     const course = coursesCache.find((c) => String(c.id) === String(qrBtn.dataset.courseQr));
@@ -363,6 +363,39 @@ coursesListEl?.addEventListener("click", (e) => {
     const id = String(selectBtn.dataset.courseSelect);
     if (readingCourseSelect) readingCourseSelect.value = id;
     document.querySelector('[data-view="create"]')?.click();
+    return;
+  }
+
+  const delBtn = e.target.closest("[data-course-delete]");
+  if (delBtn) {
+    const id = String(delBtn.dataset.courseDelete);
+    const course = coursesCache.find((c) => String(c.id) === id);
+    if (!course) return;
+
+    if (!window.confirm(`Delete course "${course.name}"?`)) return;
+
+    if (!id.startsWith("local-")) {
+      try {
+        await fetch(`/api/cursos/${encodeURIComponent(id)}`, { method: "DELETE" });
+      } catch {
+        // Fallback to local removal
+      }
+    }
+
+    coursesCache = coursesCache.filter((c) => String(c.id) !== id);
+    saveLocalCourses();
+
+    Object.keys(readingCourseMap).forEach((rId) => {
+      if (String(readingCourseMap[rId]) === id) delete readingCourseMap[rId];
+    });
+    localStorage.setItem(READING_COURSE_MAP_KEY, JSON.stringify(readingCourseMap));
+
+    if (qrPreview && qrTitle?.textContent === `Group QR · ${course.name}`) {
+      qrPreview.style.display = "none";
+    }
+
+    renderCourses();
+    renderReadingsList();
   }
 });
 
@@ -396,7 +429,7 @@ function addPreguntaCard(ordenInicial = null) {
       </div>
       <div class="field full">
         <label>Prompt</label>
-        <input type="text" class="preg-enunciado" placeholder="e.g. What happened in the story?" />
+        <input type="text" class="preg-enunciado" placeholder="What happened in the story?" />
       </div>
       <div class="field full preg-opciones">
         <label>Options (select the correct one)</label>
@@ -438,7 +471,7 @@ function addPreguntaCard(ordenInicial = null) {
   const tipoSelect = card.querySelector(".preg-tipo");
   const opcionesBox = card.querySelector(".preg-opciones");
   tipoSelect.addEventListener("change", () => {
-    opcionesBox.style.display = tipoSelect.value === "OPEN" ? "none" : "";
+    opcionesBox.style.display = tipoSelect.value === "ABIERTA" ? "none" : "";
   });
 
   card.querySelector(".btn-remove-preg").addEventListener("click", () => {
@@ -465,7 +498,7 @@ function updateSummary(readings, entregasCount = 0) {
 
   if (kpiTotal) kpiTotal.textContent = String(total);
   if (kpiPublished) kpiPublished.textContent = String(published);
-  if (readingsCount) readingsCount.textContent = `${total} items`;
+  if (readingsCount) readingsCount.textContent = `${total}`;
 
   if (resumenLecturas) resumenLecturas.textContent = String(total);
   if (resumenPublicadas) resumenPublicadas.textContent = String(published);
@@ -476,7 +509,7 @@ function updateSummary(readings, entregasCount = 0) {
 function getCourseLabelForReading(reading) {
   const courseId = reading.cursoId ?? readingCourseMap[reading.id];
   const course = coursesCache.find((c) => String(c.id) === String(courseId));
-  return course ? `${course.name} (Group ID: ${course.code})` : "Unassigned group";
+  return course ? course.name : "Unassigned course";
 }
 
 function renderReadingsList() {
@@ -489,7 +522,7 @@ function renderReadingsList() {
     : readingsCache;
 
   if (!filtered.length) {
-    listEl.innerHTML = `<p class="empty">No readings for this group yet.</p>`;
+    listEl.innerHTML = `<p class="empty">No readings for this course yet.</p>`;
     return;
   }
 
@@ -498,7 +531,7 @@ function renderReadingsList() {
       (r) => `
       <article class="reading-item">
         <header>
-          <h3>#${escapeHtml(r.id)} · ${escapeHtml(r.titulo || "Untitled")}</h3>
+          <h3>${escapeHtml(r.titulo || "Untitled")}</h3>
           <span class="badge">${escapeHtml(r.estado || "DRAFT")}</span>
         </header>
         <p class="muted-link" style="margin-bottom:6px;">${escapeHtml(getCourseLabelForReading(r))}</p>
@@ -506,7 +539,6 @@ function renderReadingsList() {
         <div style="margin-top: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
           <button type="button" class="btn-ghost" data-open-id="${escapeHtml(r.id)}">Open</button>
           <button type="button" class="btn-ghost" data-qr-id="${escapeHtml(r.id)}">Show QR</button>
-          <small class="muted-link">Token: ${escapeHtml(r.tokenQr || "-")}</small>
         </div>
       </article>
     `
@@ -548,7 +580,7 @@ async function openReadingModal(readingId) {
     });
   }
 
-  document.getElementById("rm-modal-title").textContent = `#${reading.id} · ${reading.titulo || "Reading"}`;
+  document.getElementById("rm-modal-title").textContent = reading.titulo || "Reading";
   document.getElementById("rm-modal-text").textContent = reading.textoIngles || "";
 
   const cont = document.getElementById("rm-modal-preguntas");
@@ -615,7 +647,7 @@ form?.addEventListener("submit", async (e) => {
 
   const selectedCourseId = readingCourseSelect?.value || "";
   if (!selectedCourseId) {
-    formMsg.textContent = "❌ Create or select a group first.";
+    formMsg.textContent = "❌ Create or select a course first.";
     formMsg.className = "err";
     return;
   }
@@ -662,7 +694,7 @@ form?.addEventListener("submit", async (e) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status} (check profesorId)`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
     const creada = await res.json();
     readingCourseMap[creada.id] = selectedCourseId;
@@ -674,10 +706,10 @@ form?.addEventListener("submit", async (e) => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(preg),
       });
-      if (!pRes.ok) throw new Error(`Reading saved, but question #${preg.orden} failed`);
+      if (!pRes.ok) throw new Error(`Reading saved, but question ${preg.orden} failed`);
     }
 
-    formMsg.textContent = `✅ Reading saved`;
+    formMsg.textContent = "✅ Reading saved";
     formMsg.classList.add("ok");
     form.reset();
     if (readingCourseSelect) readingCourseSelect.value = selectedCourseId;
@@ -728,7 +760,7 @@ async function openEntregaModal(entregaId) {
   }
 
   if (!data) {
-    document.getElementById("em-title").textContent = `Submission #${entregaId}`;
+    document.getElementById("em-title").textContent = "Submission";
     document.getElementById("em-score").textContent = "Could not load answers.";
     document.getElementById("em-detalle").innerHTML = "";
     modal.style.display = "flex";
@@ -744,7 +776,7 @@ async function openEntregaModal(entregaId) {
   document.getElementById("em-detalle").innerHTML = detalle.length
     ? detalle
         .map((d, idx) => {
-          const isOpen = String(d.tipo || "").toUpperCase() === "OPEN";
+          const isOpen = String(d.tipo || "").toUpperCase() === "ABIERTA";
           const badge = d.pendienteRevision ? "Pending review" : d.correcta ? "Correct" : "Incorrect";
           return `
             <article class="reading-item" style="margin-bottom:10px;">
@@ -784,15 +816,11 @@ async function loadAllEntregas() {
         return (Array.isArray(items) ? items : []).map((e) => {
           const groupId = e.grupoId ?? r.cursoId ?? readingCourseMap[r.id];
           const course = coursesCache.find((c) => String(c.id) === String(groupId));
-          const groupPart = course
-            ? ` · ${course.name} (${course.code})`
-            : groupId != null && groupId !== ""
-            ? ` · Group ID: ${groupId}`
-            : "";
+          const groupPart = course ? ` · ${course.name}` : "";
 
           return {
             ...e,
-            readingTitulo: r.titulo || `Reading #${r.id}`,
+            readingTitulo: r.titulo || "Reading",
             groupPart,
           };
         });
@@ -815,7 +843,7 @@ async function loadAllEntregas() {
             <h3>${escapeHtml(e.alumnoNombre || "Student")}</h3>
             <span class="badge">Attempt ${escapeHtml(e.numeroIntento ?? 1)}</span>
           </header>
-          <p>Submitted for <strong>${escapeHtml(e.readingTitulo)}</strong>${escapeHtml(e.groupPart)} · Code: ${escapeHtml(e.codigoConsultaHash || "-")}</p>
+          <p>Submitted for <strong>${escapeHtml(e.readingTitulo)}</strong>${escapeHtml(e.groupPart)}</p>
           <div style="margin-top:8px;">
             <button type="button" class="btn-ghost" data-entrega-id="${escapeHtml(e.id)}">View answers</button>
           </div>
