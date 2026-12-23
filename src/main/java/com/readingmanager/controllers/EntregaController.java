@@ -85,6 +85,81 @@ public class EntregaController {
         return ResponseEntity.ok(new ResumenEntregaResponse(entrega.getId(), obtenida, max, pendientes));
     }
 
+    @GetMapping("/{entregaId}/detalle")
+    public ResponseEntity<EntregaConCorreccionResponse> detalle(@PathVariable Long entregaId) {
+        Entrega entrega = entregaRepository.findById(entregaId).orElse(null);
+        if (entrega == null) {
+            return ResponseEntity.notFound().build();
+        }
+
+        Long readingId = entrega.getReading() != null ? entrega.getReading().getId() : null;
+        List<Pregunta> preguntas = readingId != null
+                ? preguntaRepository.findByReadingIdOrderByOrdenAsc(readingId)
+                : List.of();
+
+        List<RespuestaAlumno> guardadas = respuestaAlumnoRepository.findByEntregaId(entregaId);
+        List<DetallePreguntaResponse> detalle = new ArrayList<>();
+
+        BigDecimal puntuacionMaxima = BigDecimal.ZERO;
+        BigDecimal puntuacionObtenida = BigDecimal.ZERO;
+        long pendientesRevision = 0;
+
+        for (Pregunta pregunta : preguntas) {
+            BigDecimal maxPuntos = pregunta.getPuntos() != null ? pregunta.getPuntos() : BigDecimal.ZERO;
+            puntuacionMaxima = puntuacionMaxima.add(maxPuntos);
+
+            RespuestaAlumno ra = guardadas.stream()
+                    .filter(r -> r.getPregunta() != null && Objects.equals(r.getPregunta().getId(), pregunta.getId()))
+                    .findFirst()
+                    .orElse(null);
+
+            List<OpcionRespuesta> opciones = opcionRespuestaRepository.findByPreguntaId(pregunta.getId());
+            OpcionRespuesta correctaOp = opciones.stream()
+                    .filter(o -> Boolean.TRUE.equals(o.getEsCorrecta()))
+                    .findFirst()
+                    .orElse(null);
+
+            boolean esAbierta = "ABIERTA".equalsIgnoreCase(pregunta.getTipo());
+            BigDecimal puntosObtenidos = ra != null && ra.getPuntuacionObtenida() != null
+                    ? ra.getPuntuacionObtenida()
+                    : BigDecimal.ZERO;
+            puntuacionObtenida = puntuacionObtenida.add(puntosObtenidos);
+
+            boolean pendiente = ra != null && Boolean.TRUE.equals(ra.getRequiereRevision());
+            if (pendiente) pendientesRevision++;
+
+            boolean acertada = !esAbierta && !pendiente && puntosObtenidos.compareTo(BigDecimal.ZERO) > 0;
+            String respuestaTexto = ra != null ? ra.getRespuestaTexto() : null;
+
+            detalle.add(new DetallePreguntaResponse(
+                    pregunta.getId(),
+                    pregunta.getEnunciado(),
+                    pregunta.getTipo(),
+                    acertada,
+                    pendiente,
+                    puntosObtenidos,
+                    maxPuntos,
+                    null,
+                    correctaOp != null ? correctaOp.getId() : null,
+                    correctaOp != null ? correctaOp.getTexto() : null,
+                    respuestaTexto
+            ));
+        }
+
+        return ResponseEntity.ok(new EntregaConCorreccionResponse(
+                entrega.getId(),
+                readingId,
+                entrega.getGrupo() != null ? entrega.getGrupo().getId() : null,
+                entrega.getAlumnoNombre(),
+                entrega.getCodigoConsultaHash(),
+                entrega.getNumeroIntento(),
+                puntuacionObtenida,
+                puntuacionMaxima,
+                pendientesRevision,
+                detalle
+        ));
+    }
+
     @PostMapping
     public ResponseEntity<EntregaConCorreccionResponse> crear(@RequestBody CrearEntregaRequest req) {
         Reading reading = null;
