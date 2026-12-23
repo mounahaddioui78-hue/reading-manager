@@ -6,6 +6,8 @@ import com.readingmanager.repositories.ProfesorRepository;
 import com.readingmanager.repositories.ReadingRepository;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -22,7 +24,7 @@ public class ReadingController {
         this.readingRepository = readingRepository;
         this.profesorRepository = profesorRepository;
     }
-    
+
     @GetMapping("/qr/{tokenQr}")
     public ResponseEntity<ReadingResponse> obtenerPorQr(@PathVariable String tokenQr) {
         return readingRepository.findByTokenQr(tokenQr)
@@ -70,11 +72,52 @@ public class ReadingController {
         return ResponseEntity.ok(ReadingResponse.fromEntity(saved));
     }
 
+    @PutMapping("/{id}")
+    public ResponseEntity<ReadingResponse> actualizar(
+            @PathVariable Long id,
+            @RequestBody ActualizarReadingRequest req) {
+        return readingRepository.findById(id)
+                .map(reading -> {
+                    if (req.titulo() != null && !req.titulo().isBlank()) {
+                        reading.setTitulo(req.titulo().trim());
+                    }
+                    if (req.textoIngles() != null && !req.textoIngles().isBlank()) {
+                        reading.setTextoIngles(req.textoIngles().trim());
+                    }
+                    if (req.estado() != null && !req.estado().isBlank()) {
+                        reading.setEstado(req.estado());
+                    }
+                    Reading updated = readingRepository.save(reading);
+                    return ResponseEntity.ok(ReadingResponse.fromEntity(updated));
+                })
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<?> eliminar(@PathVariable Long id) {
+        if (!readingRepository.existsById(id)) {
+            return ResponseEntity.notFound().build();
+        }
+        try {
+            readingRepository.deleteById(id);
+            return ResponseEntity.noContent().build();
+        } catch (DataIntegrityViolationException ex) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body("Cannot delete this reading because it still has questions or student submissions.");
+        }
+    }
+
     public record CrearReadingRequest(
             Long profesorId,
             String titulo,
             String textoIngles,
             String tokenQr,
+            String estado
+    ) {}
+
+    public record ActualizarReadingRequest(
+            String titulo,
+            String textoIngles,
             String estado
     ) {}
 
