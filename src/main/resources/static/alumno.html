@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Reading Manager — Student</title>
   <link rel="stylesheet" href="styles.css" />
-  <link rel="manifest" href="/manifest.json">
-  <meta name="theme-color" content="#111827">
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#111827" />
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js"));
@@ -141,6 +141,59 @@
         .join("");
     }
 
+    function renderCorreccion(studentName, data) {
+      let box = document.getElementById("resultado-box");
+      if (!box) {
+        box = document.createElement("div");
+        box.id = "resultado-box";
+        box.className = "panel";
+        box.style.marginTop = "16px";
+        form.closest(".panel")?.insertAdjacentElement("afterend", box);
+      }
+
+      const detalle = Array.isArray(data.detalle) ? data.detalle : [];
+      const scoreLine =
+        data.puntuacionObtenida != null && data.puntuacionMaxima != null
+          ? `<strong>Score: ${escapeHtml(data.puntuacionObtenida)} / ${escapeHtml(data.puntuacionMaxima)}</strong>`
+          : "";
+
+      const itemsHtml = detalle
+        .map((d, idx) => {
+          const isTest = String(d.tipo || "TEST").toUpperCase() !== "ABIERTA";
+          const ok = Boolean(d.correcta);
+          const correctText =
+            d.opcionCorrectaTexto ||
+            (() => {
+              const p = currentPreguntas.find((q) => Number(q.id) === Number(d.preguntaId));
+              const op = (p?.opciones || []).find(
+                (o) => Boolean(o.esCorrecta ?? o.correcta) || Number(o.id) === Number(d.opcionCorrectaId)
+              );
+              return op?.texto || "";
+            })();
+
+          return `
+            <article class="reading-item" style="margin-bottom:10px;">
+              <header>
+                <strong>${idx + 1}. ${escapeHtml(d.enunciado || "")}</strong>
+                <span class="badge">${!isTest ? "Pending review" : ok ? "Correct" : "Incorrect"}</span>
+              </header>
+              ${
+                isTest && !ok && correctText
+                  ? `<p class="msg err" style="margin-top:6px;">Correct answer: <strong>${escapeHtml(correctText)}</strong></p>`
+                  : ""
+              }
+            </article>
+          `;
+        })
+        .join("");
+
+      box.innerHTML = `
+        <div class="panel-head"><h2>Exam result — ${escapeHtml(studentName)}</h2></div>
+        <p class="msg ok">${scoreLine || "Submitted."}</p>
+        <div class="list">${itemsHtml || `<p class="empty">No item breakdown returned by server.</p>`}</div>
+      `;
+    }
+
     async function init() {
       if (!token) {
         titleEl.textContent = "Missing QR code";
@@ -243,11 +296,11 @@
 
         if (res.ok) {
           showSubmittedMessage(studentName, data.id);
+          renderCorreccion(studentName, data);
           return;
         }
 
         const msg = String(data.error || data.message || `HTTP ${res.status}`);
-        // Si el backend devuelve duplicado tras haber guardado o por reintento, lo dejamos claro
         if (res.status === 409 || /duplicad/i.test(msg)) {
           showSubmittedMessage(studentName, data.id);
           return;
