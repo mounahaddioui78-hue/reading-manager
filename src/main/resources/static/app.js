@@ -696,6 +696,76 @@ refreshBtn?.addEventListener("click", async () => {
   await loadReadings();
 });
 
+async function openEntregaModal(entregaId) {
+  let data = null;
+  try {
+    const res = await fetch(`/api/entregas/${entregaId}/detalle`);
+    if (res.ok) data = await res.json();
+  } catch {
+    data = null;
+  }
+
+  let modal = document.getElementById("entrega-modal");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "entrega-modal";
+    modal.style.cssText =
+      "position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9999;";
+    modal.innerHTML = `
+      <div style="background:#fff;color:#111827;max-width:740px;width:100%;max-height:85vh;overflow:auto;border-radius:12px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.25);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;">
+          <h2 id="em-title" style="margin:0;"></h2>
+          <button type="button" id="em-close" class="btn-ghost">Close</button>
+        </div>
+        <p id="em-score" class="msg ok"></p>
+        <div id="em-detalle"></div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal || e.target.id === "em-close") modal.style.display = "none";
+    });
+  }
+
+  if (!data) {
+    document.getElementById("em-title").textContent = `Submission #${entregaId}`;
+    document.getElementById("em-score").textContent = "Could not load answers.";
+    document.getElementById("em-detalle").innerHTML = "";
+    modal.style.display = "flex";
+    return;
+  }
+
+  document.getElementById("em-title").textContent = `${data.alumnoNombre || "Student"} · Attempt ${data.numeroIntento ?? 1}`;
+  document.getElementById("em-score").textContent =
+    `Score: ${data.puntuacionObtenida ?? 0} / ${data.puntuacionMaxima ?? 0}` +
+    (data.pendientesRevision ? ` · Pending review: ${data.pendientesRevision}` : "");
+
+  const detalle = Array.isArray(data.detalle) ? data.detalle : [];
+  document.getElementById("em-detalle").innerHTML = detalle.length
+    ? detalle
+        .map((d, idx) => {
+          const isOpen = String(d.tipo || "").toUpperCase() === "ABIERTA";
+          const badge = d.pendienteRevision ? "Pending review" : d.correcta ? "Correct" : "Incorrect";
+          return `
+            <article class="reading-item" style="margin-bottom:10px;">
+              <header>
+                <strong>${idx + 1}. ${escapeHtml(d.enunciado || "")}</strong>
+                <span class="badge">${badge} (${escapeHtml(d.puntosObtenidos ?? 0)}/${escapeHtml(d.puntosMaximos ?? 0)})</span>
+              </header>
+              ${
+                isOpen
+                  ? `<p style="margin-top:6px;"><strong>Student answer:</strong> ${escapeHtml(d.respuestaTexto || "(empty)")}</p>`
+                  : `<p style="margin-top:6px;"><strong>Correct option:</strong> ${escapeHtml(d.opcionCorrectaTexto || "-")}</p>`
+              }
+            </article>
+          `;
+        })
+        .join("")
+    : `<p class="empty">No answers recorded for this submission.</p>`;
+
+  modal.style.display = "flex";
+}
+
 async function loadAllEntregas() {
   if (!entregasList) return;
   if (!readingsCache.length) {
@@ -746,6 +816,9 @@ async function loadAllEntregas() {
             <span class="badge">Attempt ${escapeHtml(e.numeroIntento ?? 1)}</span>
           </header>
           <p>Submitted for <strong>${escapeHtml(e.readingTitulo)}</strong>${escapeHtml(e.groupPart)} · Code: ${escapeHtml(e.codigoConsultaHash || "-")}</p>
+          <div style="margin-top:8px;">
+            <button type="button" class="btn-ghost" data-entrega-id="${escapeHtml(e.id)}">View answers</button>
+          </div>
         </article>
       `
       )
@@ -754,6 +827,12 @@ async function loadAllEntregas() {
     entregasList.innerHTML = `<p class="msg err">Could not load submissions: ${err.message}</p>`;
   }
 }
+
+entregasList?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-entrega-id]");
+  if (!btn) return;
+  openEntregaModal(Number(btn.dataset.entregaId));
+});
 
 refreshEntregasBtn?.addEventListener("click", loadAllEntregas);
 
