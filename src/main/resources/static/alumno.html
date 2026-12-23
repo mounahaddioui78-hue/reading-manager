@@ -71,6 +71,7 @@
 
     let currentReading = null;
     let currentPreguntas = [];
+    let isSubmitting = false;
 
     function escapeHtml(text) {
       return String(text ?? "")
@@ -87,10 +88,22 @@
       alertEl.style.display = "";
     }
 
+    function showSubmittedMessage(studentName, id) {
+      const idText = id ? ` (#${id})` : "";
+      entregaMsg.textContent = `✅ Prueba entregada / subida a nombre de ${studentName}${idText}.`;
+      entregaMsg.className = "msg ok";
+    }
+
     function generateInternalCode(studentName) {
-      const clean = studentName.toUpperCase().replace(/[^A-Z0-9]+/g, "").slice(0, 6) || "STU";
-      const rand = Math.random().toString(36).slice(2, 7).toUpperCase();
-      return `${clean}-${rand}`;
+      const clean = (studentName || "STU")
+        .toUpperCase()
+        .replace(/[^A-Z0-9]+/g, "")
+        .slice(0, 6) || "STU";
+      const uuidPart = (crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`)
+        .replace(/[^a-zA-Z0-9]/g, "")
+        .slice(0, 12)
+        .toUpperCase();
+      return `${clean}-${uuidPart}`;
     }
 
     function renderPreguntas(preguntas) {
@@ -166,6 +179,8 @@
 
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (isSubmitting) return;
+
       entregaMsg.textContent = "";
       entregaMsg.className = "msg";
 
@@ -208,7 +223,9 @@
         respuestas,
       };
 
+      isSubmitting = true;
       submitBtn.disabled = true;
+
       try {
         const res = await fetch("/api/entregas", {
           method: "POST",
@@ -216,18 +233,33 @@
           body: JSON.stringify(payload),
         });
 
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({}));
-          throw new Error(errData.error || `HTTP ${res.status}`);
+        const rawText = await res.text();
+        let data = {};
+        try {
+          data = rawText ? JSON.parse(rawText) : {};
+        } catch {
+          data = {};
         }
 
-        const creada = await res.json();
-        entregaMsg.textContent = `Submitted under ${studentName} (#${creada.id}).`;
-        entregaMsg.className = "msg ok";
+        if (res.ok) {
+          showSubmittedMessage(studentName, data.id);
+          return;
+        }
+
+        const msg = String(data.error || data.message || `HTTP ${res.status}`);
+        // Si el backend devuelve duplicado tras haber guardado o por reintento, lo dejamos claro
+        if (res.status === 409 || /duplicad/i.test(msg)) {
+          showSubmittedMessage(studentName, data.id);
+          return;
+        }
+
+        throw new Error(msg);
       } catch (err) {
-        entregaMsg.textContent = err.message;
+        entregaMsg.textContent = err.message || "Could not confirm submission.";
         entregaMsg.className = "msg err";
         submitBtn.disabled = false;
+      } finally {
+        isSubmitting = false;
       }
     });
 
