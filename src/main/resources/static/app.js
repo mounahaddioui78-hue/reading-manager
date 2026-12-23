@@ -72,10 +72,9 @@ function getBaseOrigin() {
   return custom.replace(/\/+$/, "");
 }
 
-function buildAlumnoUrl(tokenQr, groupId = "") {
+function buildAlumnoUrl(tokenQr) {
   const params = new URLSearchParams();
   if (tokenQr) params.set("token", tokenQr);
-  if (groupId) params.set("groupId", groupId);
   return `${getBaseOrigin()}/alumno.html?${params.toString()}`;
 }
 
@@ -101,8 +100,7 @@ function showQrImage(title, url) {
 
 function showQrForReading(reading) {
   if (!reading?.tokenQr) return;
-  const groupId = reading.cursoId ?? readingCourseMap[reading.id] ?? "";
-  showQrImage(`QR · ${reading.titulo || "Reading"}`, buildAlumnoUrl(reading.tokenQr, groupId));
+  showQrImage(`QR · ${reading.titulo || "Reading"}`, buildAlumnoUrl(reading.tokenQr));
 }
 
 function showQrForCourse(course) {
@@ -607,7 +605,7 @@ refreshBtn?.addEventListener("click", async () => {
   await loadReadings();
 });
 
-// --- Submissions (stored by Group ID, not student name) ---
+// --- Submissions (stored under student name) ---
 async function loadAllEntregas() {
   if (!entregasList) return;
   if (!readingsCache.length) {
@@ -623,13 +621,21 @@ async function loadAllEntregas() {
         const res = await fetch(`/api/entregas/reading/${r.id}`);
         if (!res.ok) return [];
         const items = await res.json();
-        const groupId = r.cursoId ?? readingCourseMap[r.id] ?? "-";
-        const course = coursesCache.find((c) => String(c.id) === String(groupId));
-        return (Array.isArray(items) ? items : []).map((e) => ({
-          ...e,
-          readingTitulo: r.titulo || `Reading #${r.id}`,
-          groupLabel: course ? `${course.name} (${course.code})` : `Group ID: ${groupId}`,
-        }));
+        return (Array.isArray(items) ? items : []).map((e) => {
+          const groupId = e.grupoId ?? r.cursoId ?? readingCourseMap[r.id];
+          const course = coursesCache.find((c) => String(c.id) === String(groupId));
+          const groupPart = course
+            ? ` · ${course.name} (${course.code})`
+            : groupId != null && groupId !== ""
+            ? ` · Group ID: ${groupId}`
+            : "";
+
+          return {
+            ...e,
+            readingTitulo: r.titulo || `Reading #${r.id}`,
+            groupPart,
+          };
+        });
       })
     );
 
@@ -646,10 +652,10 @@ async function loadAllEntregas() {
         (e) => `
         <article class="reading-item">
           <header>
-            <h3>${escapeHtml(e.groupLabel)}</h3>
+            <h3>${escapeHtml(e.alumnoNombre || "Student")}</h3>
             <span class="badge">Attempt ${escapeHtml(e.numeroIntento ?? 1)}</span>
           </header>
-          <p>Submitted for <strong>${escapeHtml(e.readingTitulo)}</strong> · Code: ${escapeHtml(e.codigoConsultaHash || "-")}</p>
+          <p>Submitted for <strong>${escapeHtml(e.readingTitulo)}</strong>${escapeHtml(e.groupPart)} · Code: ${escapeHtml(e.codigoConsultaHash || "-")}</p>
         </article>
       `
       )
