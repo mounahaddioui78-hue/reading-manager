@@ -90,7 +90,7 @@
 
     function showSubmittedMessage(studentName, id) {
       const idText = id ? ` (#${id})` : "";
-      entregaMsg.textContent = `✅ Prueba entregada / subida a nombre de ${studentName}${idText}.`;
+      entregaMsg.textContent = `✅ Submission uploaded for ${studentName}${idText}.`;
       entregaMsg.className = "msg ok";
     }
 
@@ -260,10 +260,11 @@
           };
         }
         const checked = preguntasContainer.querySelector(`input[name="preg_${p.id}"]:checked`);
+        const selectedOp = (p.opciones || []).find((o) => String(o.id) === String(checked?.value));
         return {
           preguntaId: p.id,
           opcionId: checked ? Number(checked.value) : null,
-          respuestaTexto: null,
+          respuestaTexto: selectedOp?.texto || null,
         };
       });
 
@@ -300,13 +301,8 @@
           return;
         }
 
-        const msg = String(data.error || data.message || `HTTP ${res.status}`);
-        if (res.status === 409 || /duplicad/i.test(msg)) {
-          showSubmittedMessage(studentName, data.id);
-          return;
-        }
-
-        throw new Error(msg);
+        const msg = String(data.error || data.message || rawText || `HTTP ${res.status}`);
+        throw new Error(res.status === 409 ? `Conflict (409): ${msg}` : msg);
       } catch (err) {
         entregaMsg.textContent = err.message || "Could not confirm submission.";
         entregaMsg.className = "msg err";
