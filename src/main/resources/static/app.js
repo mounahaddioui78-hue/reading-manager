@@ -927,6 +927,7 @@ async function openEntregaModal(entregaId) {
         .map((d, idx) => {
           const isOpen = String(d.tipo || "").toUpperCase() === "ABIERTA";
           const badge = d.pendienteRevision ? "Pending review" : d.correcta ? "Correct" : "Incorrect";
+          const studentAnswer = d.respuestaTexto || d.opcionElegidaTexto || "(not recorded)";
           return `
             <article class="reading-item" style="margin-bottom:10px;">
               <header>
@@ -935,8 +936,11 @@ async function openEntregaModal(entregaId) {
               </header>
               ${
                 isOpen
-                  ? `<p style="margin-top:6px;"><strong>Student answer:</strong> ${escapeHtml(d.respuestaTexto || "(empty)")}</p>`
-                  : `<p style="margin-top:6px;"><strong>Correct option:</strong> ${escapeHtml(d.opcionCorrectaTexto || "-")}</p>`
+                  ? `<p style="margin-top:6px;"><strong>Student answer:</strong> ${escapeHtml(studentAnswer)}</p>`
+                  : `
+                    <p style="margin-top:6px;"><strong>Student answer:</strong> ${escapeHtml(studentAnswer)}</p>
+                    ${!d.correcta ? `<p style="margin-top:4px;"><strong>Correct option:</strong> ${escapeHtml(d.opcionCorrectaTexto || "-")}</p>` : ""}
+                  `
               }
             </article>
           `;
