@@ -13,7 +13,9 @@ import com.readingmanager.repositories.PreguntaRepository;
 import com.readingmanager.repositories.ReadingRepository;
 import com.readingmanager.repositories.RespuestaAlumnoRepository;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -84,7 +86,7 @@ public class EntregaController {
     }
 
     @PostMapping
-    public ResponseEntity<EntregaResponse> crear(@RequestBody CrearEntregaRequest req) {
+    public ResponseEntity<EntregaConCorreccionResponse> crear(@RequestBody CrearEntregaRequest req) {
         Reading reading = null;
         if (req.readingId() != null) {
             reading = readingRepository.findById(req.readingId())
@@ -108,7 +110,6 @@ public class EntregaController {
             grupo = grupoRepository.findById(req.grupoId())
                     .orElseThrow(() -> new IllegalArgumentException("El grupo indicado no existe."));
         } else {
-            // Auto-resolve a default group so the student only needs to scan QR + enter name
             grupo = grupoRepository.findAll().stream().findFirst().orElse(null);
         }
 
@@ -121,34 +122,89 @@ public class EntregaController {
 
         Entrega guardada = entregaRepository.save(entrega);
 
-        if (req.respuestas() != null) {
-            for (RespuestaRequest rr : req.respuestas()) {
-                if (rr.preguntaId() == null) continue;
-                Pregunta pregunta = preguntaRepository.findById(rr.preguntaId()).orElse(null);
-                if (pregunta == null) continue;
+        List<Pregunta> preguntas = preguntaRepository.findByReadingIdOrderByOrdenAsc(reading.getId());
+        List<RespuestaRequest> enviados = req.respuestas() != null ? req.respuestas() : List.of();
+        List<DetallePreguntaResponse> detalle = new ArrayList<>();
 
-                RespuestaAlumno ra = new RespuestaAlumno();
-                ra.setEntrega(guardada);
-                ra.setPregunta(pregunta);
-                ra.setRespuestaTexto(rr.respuestaTexto());
+        BigDecimal puntuacionMaxima = BigDecimal.ZERO;
+        BigDecimal puntuacionObtenida = BigDecimal.ZERO;
+        long pendientesRevision = 0;
 
-                if (rr.opcionId() != null) {
-                    OpcionRespuesta op = opcionRespuestaRepository.findById(rr.opcionId()).orElse(null);
-                    boolean correcta = op != null && Boolean.TRUE.equals(op.getEsCorrecta());
-                    ra.setRequiereRevision(false);
-                    ra.setPuntuacionObtenida(
-                            correcta && pregunta.getPuntos() != null ? pregunta.getPuntos() : BigDecimal.ZERO
-                    );
-                } else {
-                    ra.setRequiereRevision(true);
-                    ra.setPuntuacionObtenida(BigDecimal.ZERO);
-                }
+        for (Pregunta pregunta : preguntas) {
+            BigDecimal maxPuntos = pregunta.getPuntos() != null ? pregunta.getPuntos() : BigDecimal.ZERO;
+            puntuacionMaxima = puntuacionMaxima.add(maxPuntos);
 
-                respuestaAlumnoRepository.save(ra);
+            RespuestaRequest rr = enviados.stream()
+                    .filter(r -> Objects.equals(r.preguntaId(), pregunta.getId()))
+                    .findFirst()
+                    .orElse(null);
+
+            List<OpcionRespuesta> opciones = opcionRespuestaRepository.findByPreguntaId(pregunta.getId());
+            OpcionRespuesta correctaOp = opciones.stream()
+                    .filter(o -> Boolean.TRUE.equals(o.getEsCorrecta()))
+                    .findFirst()
+                    .orElse(null);
+
+            boolean esAbierta = "ABIERTA".equalsIgnoreCase(pregunta.getTipo());
+            Long opcionElegidaId = rr != null ? rr.opcionId() : null;
+            String respuestaTexto = rr != null ? rr.respuestaTexto() : null;
+
+            RespuestaAlumno ra = new RespuestaAlumno();
+            ra.setEntrega(guardada);
+            ra.setPregunta(pregunta);
+            ra.setRespuestaTexto(respuestaTexto);
+
+            boolean acertada = false;
+            boolean pendiente = false;
+            BigDecimal puntosObtenidos = BigDecimal.ZERO;
+
+            if (!esAbierta && opcionElegidaId != null) {
+                OpcionRespuesta op = opciones.stream()
+                        .filter(o -> Objects.equals(o.getId(), opcionElegidaId))
+                        .findFirst()
+                        .orElseGet(() -> opcionRespuestaRepository.findById(opcionElegidaId).orElse(null));
+
+                acertada = op != null && Boolean.TRUE.equals(op.getEsCorrecta());
+                puntosObtenidos = acertada ? maxPuntos : BigDecimal.ZERO;
+                ra.setRequiereRevision(false);
+                ra.setPuntuacionObtenida(puntosObtenidos);
+            } else {
+                pendiente = true;
+                pendientesRevision++;
+                ra.setRequiereRevision(true);
+                ra.setPuntuacionObtenida(BigDecimal.ZERO);
             }
+
+            respuestaAlumnoRepository.save(ra);
+            puntuacionObtenida = puntuacionObtenida.add(puntosObtenidos);
+
+            detalle.add(new DetallePreguntaResponse(
+                    pregunta.getId(),
+                    pregunta.getEnunciado(),
+                    pregunta.getTipo(),
+                    acertada,
+                    pendiente,
+                    puntosObtenidos,
+                    maxPuntos,
+                    opcionElegidaId,
+                    correctaOp != null ? correctaOp.getId() : null,
+                    correctaOp != null ? correctaOp.getTexto() : null,
+                    respuestaTexto
+            ));
         }
 
-        return ResponseEntity.ok(EntregaResponse.fromEntity(guardada));
+        return ResponseEntity.ok(new EntregaConCorreccionResponse(
+                guardada.getId(),
+                reading.getId(),
+                grupo != null ? grupo.getId() : null,
+                guardada.getAlumnoNombre(),
+                guardada.getCodigoConsultaHash(),
+                guardada.getNumeroIntento(),
+                puntuacionObtenida,
+                puntuacionMaxima,
+                pendientesRevision,
+                detalle
+        ));
     }
 
     public record RespuestaRequest(Long preguntaId, Long opcionId, String respuestaTexto) {}
@@ -188,5 +244,32 @@ public class EntregaController {
             BigDecimal puntuacionObtenida,
             BigDecimal puntuacionMaxima,
             long pendientesRevision
+    ) {}
+
+    public record DetallePreguntaResponse(
+            Long preguntaId,
+            String enunciado,
+            String tipo,
+            boolean correcta,
+            boolean pendienteRevision,
+            BigDecimal puntosObtenidos,
+            BigDecimal puntosMaximos,
+            Long opcionElegidaId,
+            Long opcionCorrectaId,
+            String opcionCorrectaTexto,
+            String respuestaTexto
+    ) {}
+
+    public record EntregaConCorreccionResponse(
+            Long id,
+            Long readingId,
+            Long grupoId,
+            String alumnoNombre,
+            String codigoConsultaHash,
+            Integer numeroIntento,
+            BigDecimal puntuacionObtenida,
+            BigDecimal puntuacionMaxima,
+            long pendientesRevision,
+            List<DetallePreguntaResponse> detalle
     ) {}
 }
