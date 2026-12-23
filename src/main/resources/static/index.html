@@ -5,317 +5,176 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Reading Manager — Dashboard</title>
   <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#111827" />
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js"));
+    }
+  </script>
 </head>
 <body>
   <div class="app-shell">
-    <!-- Sidebar -->
     <aside class="sidebar">
       <div class="brand">
-        <span class="brand-dot">RM</span>
-        <span>ReadingManager</span>
+        <strong>ReadingManager</strong>
       </div>
-
       <nav class="nav">
-        <button type="button" class="nav-item active" data-view="dashboard">Dashboard</button>
-        <button type="button" class="nav-item" data-view="courses">Courses</button>
-        <button type="button" class="nav-item" data-view="readings">Readings</button>
-        <button type="button" class="nav-item" data-view="create">New reading</button>
-        <button type="button" class="nav-item" data-view="reports">Submissions</button>
-        <button type="button" class="nav-item" data-view="settings">Settings</button>
+        <button type="button" class="nav-btn active" data-view="dashboard">Dashboard</button>
+        <button type="button" class="nav-btn" data-view="courses">Courses</button>
+        <button type="button" class="nav-btn" data-view="create">New reading</button>
+        <button type="button" class="nav-btn" data-view="submissions">Submissions</button>
       </nav>
+      <div class="field" style="margin-top: 16px;">
+        <label for="qrHostInput">QR base URL (optional)</label>
+        <input type="text" id="qrHostInput" placeholder="https://tu-app.up.railway.app" />
+      </div>
     </aside>
 
-    <!-- Main -->
     <div class="main-wrap">
       <header class="topbar">
-        <h1 id="page-title">Dashboard</h1>
-        <div class="topbar-actions">
-          <button id="btn-refresh" type="button" class="btn-ghost">Reload</button>
-          <button id="theme-toggle" type="button" class="theme-pill" aria-label="Toggle theme">
-            <span class="theme-knob"></span>
-          </button>
+        <h1>Dashboard</h1>
+        <div style="display: flex; gap: 8px;">
+          <button type="button" id="btn-refresh" class="btn-ghost">Reload</button>
         </div>
       </header>
 
       <main class="content-grid">
-        <!-- Center column -->
         <section class="center-col">
-          <!-- Top row: Banner + KPIs -->
-          <div class="top-cards" data-section="dashboard courses readings create">
-            <div class="welcome-banner">
-              <h2>Hi, teacher!</h2>
-              <p id="banner-summary">Panel connected to your API on :8092 ready to manage groups and readings.</p>
-            </div>
-
-            <div class="kpi-card">
-              <div class="kpi-box">
-                <span class="kpi-icon">📖</span>
-                <strong id="kpi-total">0</strong>
-                <small>Total Readings</small>
-              </div>
-              <div class="kpi-divider"></div>
-              <div class="kpi-box">
-                <span class="kpi-icon">✅</span>
-                <strong id="kpi-published">0</strong>
-                <small>Published</small>
-              </div>
-            </div>
-          </div>
-
-          <!-- QR preview -->
-          <div class="panel" id="qr-preview" style="display: none;">
+          <div class="panel" data-section="courses">
             <div class="panel-head">
-              <h2 id="qr-title">QR Code</h2>
-              <button id="btn-close-qr" type="button" class="btn-ghost">Close</button>
-            </div>
-            <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center;">
-              <img
-                id="qr-img"
-                alt="QR Code"
-                width="180"
-                height="180"
-                style="border-radius: 12px; background: #fff; padding: 8px; border: 1px solid rgba(0,0,0,0.08);"
-              />
-              <div style="flex: 1; min-width: 220px;">
-                <p class="muted-link" style="margin-bottom: 6px;">Scan from a phone to open (saved by Group ID, not student name):</p>
-                <input id="qr-url-input" type="text" readonly style="width: 100%; margin-bottom: 10px;" />
-                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                  <button id="btn-copy-qr-url" type="button" class="btn-primary">Copy link</button>
-                  <span id="qr-copy-msg" class="msg"></span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Courses panel -->
-          <div class="panel" id="courses-panel" data-section="dashboard courses">
-            <div class="panel-head">
-              <h2>Courses / Groups</h2>
-              <span id="courses-count" class="muted-link">0 courses</span>
+              <h2>Courses & Groups</h2>
+              <span id="courses-count" class="badge">0 courses</span>
             </div>
 
-            <form id="course-form" class="form-grid" style="margin-bottom: 14px;">
+            <form id="course-form" class="form-grid">
               <div class="field">
-                <label for="courseName">Course name</label>
-                <input type="text" id="courseName" required placeholder="e.g. 2B English" />
+                <label for="courseName">Course / Group name</label>
+                <input type="text" id="courseName" required placeholder="e.g. 2nd Bachillerato A" />
               </div>
-
               <div class="field">
-                <label for="courseCode">Group ID / QR code (optional)</label>
-                <div style="display:flex; gap:8px;">
-                  <input type="text" id="courseCode" placeholder="Auto-generated if empty" style="flex:1;" />
-                  <button type="button" id="btn-scan-course-qr" class="btn-ghost">Scan QR</button>
-                  <label class="btn-ghost" style="cursor:pointer; margin:0; display:inline-flex; align-items:center;">
-                    Upload QR
-                    <input type="file" id="course-qr-file" accept="image/*" hidden />
-                  </label>
-                </div>
+                <label for="courseCode">Group ID</label>
+                <input type="text" id="courseCode" placeholder="Optional, auto-generated if empty" />
               </div>
-
-              <div class="field full" id="qr-camera-box" style="display:none;">
-                <video id="qr-video" playsinline style="max-width:320px; border-radius:10px; border:1px solid #ccc;"></video>
-                <button type="button" id="btn-stop-qr" class="btn-ghost" style="margin-top:6px;">Close camera</button>
-              </div>
-
-              <div class="field full">
+              <div class="field full" style="display: flex; gap: 8px; flex-wrap: wrap;">
                 <button type="submit" class="btn-primary">Create course</button>
-                <p id="course-msg" class="msg"></p>
+                <button type="button" id="btn-scan-course-qr" class="btn-ghost">Scan QR</button>
+                <label class="btn-ghost" style="cursor: pointer; margin: 0;">
+                  Upload QR
+                  <input type="file" id="course-qr-file" accept="image/*" style="display: none;" />
+                </label>
               </div>
+              <p id="course-msg" class="msg full"></p>
             </form>
 
-            <div id="courses-list" class="list">
-              <p class="empty">No courses created yet.</p>
-            </div>
-          </div>
-
-          <!-- Readings list -->
-          <div class="panel" id="readings-panel" data-section="dashboard readings">
-            <div class="panel-head">
-              <h2>Readings</h2>
-              <div style="display:flex; gap:8px; align-items:center;">
-                <select id="filterCourseSelect" style="min-width:160px;">
-                  <option value="">All groups</option>
-                </select>
-                <span id="readings-count" class="muted-link">0 items</span>
+            <div id="qr-camera-box" style="display: none; margin-top: 12px;">
+              <video id="qr-video" playsinline style="width: 100%; max-width: 360px; border-radius: 8px;"></video>
+              <div style="margin-top: 8px;">
+                <button type="button" id="btn-stop-qr" class="btn-ghost">Stop camera</button>
               </div>
             </div>
-            <div id="readings-list" class="list">
-              <p class="empty">Loading readings...</p>
-            </div>
+
+            <div id="courses-list" class="list" style="margin-top: 14px;"></div>
           </div>
 
-          <!-- Create reading + questions form -->
-          <div class="panel" id="create-panel" data-section="dashboard create">
+          <div class="panel" data-section="create">
             <div class="panel-head">
-              <h2>New reading and questions</h2>
+              <h2>New reading</h2>
             </div>
+
             <form id="reading-form" class="form-grid">
               <div class="field">
-                <label for="profesorId">Teacher ID</label>
-                <input type="number" id="profesorId" required min="1" placeholder="e.g. 1" />
+                <label for="profesorId">Professor ID</label>
+                <input type="number" id="profesorId" required value="2" />
               </div>
-
+              <div class="field">
+                <label for="readingCourseSelect">Group</label>
+                <select id="readingCourseSelect"></select>
+              </div>
               <div class="field">
                 <label for="estado">Status</label>
                 <select id="estado">
-                  <option value="DRAFT">DRAFT</option>
-                  <option value="SCHEDULED">SCHEDULED</option>
                   <option value="PUBLISHED">PUBLISHED</option>
-                  <option value="CLOSED">CLOSED</option>
+                  <option value="DRAFT">DRAFT</option>
                 </select>
               </div>
-
-              <div class="field full">
-                <label for="readingCourseSelect">Course / Group ID</label>
-                <select id="readingCourseSelect" required>
-                  <option value="">Select a group first</option>
-                </select>
-              </div>
-
               <div class="field full">
                 <label for="titulo">Title</label>
-                <input type="text" id="titulo" required placeholder="e.g. Chapter 1" />
+                <input type="text" id="titulo" required placeholder="e.g. Reading 1" />
+              </div>
+              <div class="field full">
+                <label for="textoIngles">Reading text</label>
+                <textarea id="textoIngles" rows="4" required placeholder="Paste the English text..."></textarea>
               </div>
 
               <div class="field full">
-                <label for="textoIngles">English text</label>
-                <textarea id="textoIngles" rows="4" required placeholder="Paste the text here..."></textarea>
-              </div>
-
-              <!-- Integrated questions -->
-              <div class="field full">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
-                  <label style="margin:0;">Questions for this reading</label>
+                <div class="panel-head" style="margin-bottom: 8px;">
+                  <h3>Questions</h3>
                   <button type="button" id="btn-add-pregunta" class="btn-ghost">+ Add question</button>
                 </div>
                 <div id="preguntas-builder" class="list"></div>
               </div>
 
               <div class="field full">
-                <button type="submit" class="btn-primary">Save reading and questions</button>
+                <button type="submit" class="btn-primary">Save reading</button>
                 <p id="form-msg" class="msg"></p>
               </div>
             </form>
           </div>
 
-          <!-- Submissions panel -->
-          <div class="panel" id="entregas-panel" data-section="dashboard reports">
+          <div id="qr-preview" class="panel" style="display: none;">
             <div class="panel-head">
-              <h2>Submissions</h2>
-              <button id="btn-refresh-entregas" type="button" class="btn-ghost">Refresh</button>
+              <h2 id="qr-title">QR Code</h2>
+              <button type="button" id="btn-close-qr" class="btn-ghost">Close</button>
             </div>
-            <div id="entregas-list" class="list">
-              <p class="empty">Loading submissions...</p>
+            <div style="display: flex; gap: 16px; align-items: center; flex-wrap: wrap;">
+              <img id="qr-img" alt="QR code" width="180" height="180" />
+              <div style="flex: 1; min-width: 220px;">
+                <input type="text" id="qr-url-input" readonly />
+                <div style="margin-top: 8px; display: flex; gap: 8px; align-items: center;">
+                  <button type="button" id="btn-copy-qr-url" class="btn-ghost">Copy URL</button>
+                  <span id="qr-copy-msg" class="msg"></span>
+                </div>
+              </div>
             </div>
           </div>
 
-          <!-- Settings panel -->
-          <div class="panel" id="settings-panel" data-section="settings" style="display: none;">
+          <div class="panel" data-section="dashboard">
             <div class="panel-head">
-              <h2>Settings</h2>
-            </div>
-            <div class="form-grid" style="margin-bottom: 14px;">
-              <div class="field full">
-                <label for="qrHostInput">Host / IP for student QR (optional)</label>
-                <input
-                  type="text"
-                  id="qrHostInput"
-                  placeholder="e.g. http://192.168.1.25:8092 (empty = current origin)"
-                />
+              <h2>Readings</h2>
+              <div style="display: flex; gap: 8px; align-items: center;">
+                <select id="filterCourseSelect"></select>
+                <span id="readings-count" class="badge">0 items</span>
               </div>
             </div>
-            <div class="mini-stack">
-              <div class="mini-item tint-lavender">
-                <div>
-                  <strong>Database</strong>
-                  <small>railway (MySQL + HikariPool)</small>
-                </div>
-                <span>Active</span>
-              </div>
-              <div class="mini-item tint-blue">
-                <div>
-                  <strong>Current port</strong>
-                  <small>http://localhost:8092</small>
-                </div>
-                <span>8092</span>
-              </div>
+            <div id="readings-list" class="list"></div>
+          </div>
+
+          <div class="panel" data-section="submissions">
+            <div class="panel-head">
+              <h2>Submissions</h2>
+              <button type="button" id="btn-refresh-entregas" class="btn-ghost">Refresh</button>
             </div>
+            <div id="entregas-list" class="list"></div>
           </div>
         </section>
 
-        <!-- Right column: summary -->
-        <aside class="right-col">
+        <aside class="side-col">
           <div class="panel">
             <div class="panel-head">
               <h2>Summary</h2>
             </div>
-            <div class="mini-stack">
-              <div class="mini-item tint-blue">
-                <div>
-                  <strong>Saved readings</strong>
-                  <small>Total in your database</small>
-                </div>
-                <span id="resumen-lecturas">0</span>
-              </div>
-              <div class="mini-item tint-green">
-                <div>
-                  <strong>Published</strong>
-                  <small>Ready with QR for groups</small>
-                </div>
-                <span id="resumen-publicadas">0</span>
-              </div>
-              <div class="mini-item tint-lavender">
-                <div>
-                  <strong>Drafts</strong>
-                  <small>Pending publication</small>
-                </div>
-                <span id="resumen-borradores">0</span>
-              </div>
-              <div class="mini-item tint-pink">
-                <div>
-                  <strong>Submissions received</strong>
-                  <small>Recorded by Group ID</small>
-                </div>
-                <span id="resumen-entregas">0</span>
-              </div>
-            </div>
+            <p>Total readings: <strong id="kpi-total">0</strong> (<span id="resumen-lecturas">0</span>)</p>
+            <p>Published: <strong id="kpi-published">0</strong> (<span id="resumen-publicadas">0</span>)</p>
+            <p>Drafts: <strong id="resumen-borradores">0</strong></p>
+            <p>Submissions: <strong id="resumen-entregas">0</strong></p>
           </div>
         </aside>
       </main>
     </div>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
   <script src="app.js"></script>
-  <script>
-    const toggle = document.getElementById("theme-toggle");
-    toggle.addEventListener("click", () => {
-      document.body.classList.toggle("dark");
-    });
-
-    const viewTitles = {
-      dashboard: "Dashboard",
-      courses: "Courses",
-      readings: "Readings",
-      create: "New reading",
-      reports: "Submissions",
-      settings: "Settings",
-    };
-
-    const sections = [...document.querySelectorAll("[data-section]")];
-    document.querySelectorAll(".nav-item").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const view = btn.dataset.view;
-        document.querySelectorAll(".nav-item").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        document.getElementById("page-title").textContent = viewTitles[view] || "Dashboard";
-
-        sections.forEach((sec) => {
-          const allowed = sec.dataset.section.split(" ");
-          sec.style.display = allowed.includes(view) ? "" : "none";
-        });
-      });
-    });
-  </script>
 </body>
 </html>
