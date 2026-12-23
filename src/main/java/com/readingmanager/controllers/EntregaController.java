@@ -233,11 +233,20 @@ public class EntregaController {
             boolean pendiente = false;
             BigDecimal puntosObtenidos = BigDecimal.ZERO;
 
-            if (!esAbierta && opcionElegidaId != null) {
-                OpcionRespuesta op = opciones.stream()
-                        .filter(o -> Objects.equals(o.getId(), opcionElegidaId))
-                        .findFirst()
-                        .orElseGet(() -> opcionRespuestaRepository.findById(opcionElegidaId).orElse(null));
+            if (!esAbierta) {
+                OpcionRespuesta op = null;
+                if (opcionElegidaId != null) {
+                    op = opciones.stream()
+                            .filter(o -> Objects.equals(o.getId(), opcionElegidaId))
+                            .findFirst()
+                            .orElseGet(() -> opcionRespuestaRepository.findById(opcionElegidaId).orElse(null));
+                } else if (respuestaTexto != null && !respuestaTexto.isBlank()) {
+                    String limpio = respuestaTexto.trim();
+                    op = opciones.stream()
+                            .filter(o -> o.getTexto() != null && o.getTexto().trim().equalsIgnoreCase(limpio))
+                            .findFirst()
+                            .orElse(null);
+                }
 
                 acertada = op != null && Boolean.TRUE.equals(op.getEsCorrecta());
                 puntosObtenidos = acertada ? maxPuntos : BigDecimal.ZERO;
@@ -267,6 +276,9 @@ public class EntregaController {
                     respuestaTexto
             ));
         }
+
+        guardada.setNotaProvisional(puntuacionObtenida);
+        entregaRepository.save(guardada);
 
         return ResponseEntity.ok(new EntregaConCorreccionResponse(
                 guardada.getId(),
