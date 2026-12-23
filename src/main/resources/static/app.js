@@ -368,11 +368,12 @@ coursesListEl?.addEventListener("click", (e) => {
 
 filterCourseSelect?.addEventListener("change", renderReadingsList);
 
-// --- Questions builder ---
+// --- Questions builder (radio per question so one option is clearly marked correct) ---
 function addPreguntaCard(ordenInicial = null) {
   if (!preguntasBuilder) return;
   const index = preguntasBuilder.children.length + 1;
   const orden = ordenInicial ?? index;
+  const radioGroup = `ok_q_${Date.now()}_${orden}_${Math.random().toString(36).slice(2, 6)}`;
 
   const card = document.createElement("article");
   card.className = "reading-item pregunta-card";
@@ -398,18 +399,18 @@ function addPreguntaCard(ordenInicial = null) {
         <input type="text" class="preg-enunciado" placeholder="e.g. What happened in the story?" />
       </div>
       <div class="field full preg-opciones">
-        <label>Options (mark the correct one)</label>
+        <label>Options (select the correct one)</label>
         <div style="display:flex;gap:8px;margin-bottom:6px;">
           <input type="text" class="op-texto" placeholder="Option A" style="flex:1;" />
-          <label style="display:flex;align-items:center;gap:4px;"><input type="checkbox" class="op-ok" /> Correct</label>
+          <label style="display:flex;align-items:center;gap:4px;"><input type="radio" name="${radioGroup}" class="op-ok" checked /> Correct</label>
         </div>
         <div style="display:flex;gap:8px;margin-bottom:6px;">
           <input type="text" class="op-texto" placeholder="Option B" style="flex:1;" />
-          <label style="display:flex;align-items:center;gap:4px;"><input type="checkbox" class="op-ok" /> Correct</label>
+          <label style="display:flex;align-items:center;gap:4px;"><input type="radio" name="${radioGroup}" class="op-ok" /> Correct</label>
         </div>
         <div style="display:flex;gap:8px;">
           <input type="text" class="op-texto" placeholder="Option C (optional)" style="flex:1;" />
-          <label style="display:flex;align-items:center;gap:4px;"><input type="checkbox" class="op-ok" /> Correct</label>
+          <label style="display:flex;align-items:center;gap:4px;"><input type="radio" name="${radioGroup}" class="op-ok" /> Correct</label>
         </div>
       </div>
     </div>
@@ -484,6 +485,7 @@ function renderReadingsList() {
         <p class="muted-link" style="margin-bottom:6px;">${escapeHtml(getCourseLabelForReading(r))}</p>
         <p>${escapeHtml(r.textoIngles || "")}</p>
         <div style="margin-top: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+          <button type="button" class="btn-ghost" data-open-id="${escapeHtml(r.id)}">Open</button>
           <button type="button" class="btn-ghost" data-qr-id="${escapeHtml(r.id)}">Show QR</button>
           <small class="muted-link">Token: ${escapeHtml(r.tokenQr || "-")}</small>
         </div>
@@ -491,6 +493,68 @@ function renderReadingsList() {
     `
     )
     .join("");
+}
+
+async function openReadingModal(readingId) {
+  const reading = readingsCache.find((r) => Number(r.id) === Number(readingId));
+  if (!reading) return;
+
+  let preguntas = [];
+  try {
+    const res = await fetch(`/api/readings/${reading.id}/preguntas`);
+    if (res.ok) preguntas = await res.json();
+  } catch {
+    preguntas = [];
+  }
+
+  let modal = document.getElementById("reading-modal");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "reading-modal";
+    modal.style.cssText =
+      "position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9999;";
+    modal.innerHTML = `
+      <div style="background:#fff;color:#111827;max-width:720px;width:100%;max-height:85vh;overflow:auto;border-radius:12px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.25);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;">
+          <h2 id="rm-modal-title" style="margin:0;"></h2>
+          <button type="button" id="rm-modal-close" class="btn-ghost">Close</button>
+        </div>
+        <p id="rm-modal-text" style="white-space:pre-wrap;margin-bottom:16px;"></p>
+        <div id="rm-modal-preguntas"></div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal || e.target.id === "rm-modal-close") modal.style.display = "none";
+    });
+  }
+
+  document.getElementById("rm-modal-title").textContent = `#${reading.id} · ${reading.titulo || "Reading"}`;
+  document.getElementById("rm-modal-text").textContent = reading.textoIngles || "";
+
+  const cont = document.getElementById("rm-modal-preguntas");
+  if (!preguntas.length) {
+    cont.innerHTML = `<p class="empty">No questions saved for this reading.</p>`;
+  } else {
+    cont.innerHTML = preguntas
+      .map((p, i) => {
+        const ops = (p.opciones || [])
+          .map((o) => {
+            const ok = Boolean(o.esCorrecta ?? o.correcta);
+            return `<li style="margin:4px 0;">${escapeHtml(o.texto)} ${ok ? "<strong>(Correct)</strong>" : ""}</li>`;
+          })
+          .join("");
+        return `
+          <article class="reading-item" style="margin-bottom:10px;">
+            <header><strong>${i + 1}. ${escapeHtml(p.enunciado)}</strong> <span class="badge">${escapeHtml(p.tipo || "TEST")}</span></header>
+            ${ops ? `<ul style="margin:8px 0 0 18px;">${ops}</ul>` : ""}
+          </article>
+        `;
+      })
+      .join("");
+  }
+
+  modal.style.display = "flex";
 }
 
 async function loadReadings() {
@@ -513,6 +577,11 @@ async function loadReadings() {
 }
 
 listEl?.addEventListener("click", (e) => {
+  const openBtn = e.target.closest("[data-open-id]");
+  if (openBtn) {
+    openReadingModal(Number(openBtn.dataset.openId));
+    return;
+  }
   const btn = e.target.closest("[data-qr-id]");
   if (!btn) return;
   const id = Number(btn.dataset.qrId);
@@ -557,7 +626,10 @@ form?.addEventListener("submit", async (e) => {
         const textos = [...card.querySelectorAll(".op-texto")];
         const oks = [...card.querySelectorAll(".op-ok")];
         opciones = textos
-          .map((inp, idx) => ({ texto: inp.value.trim(), correcta: Boolean(oks[idx]?.checked) }))
+          .map((inp, idx) => {
+            const isOk = Boolean(oks[idx]?.checked);
+            return { texto: inp.value.trim(), correcta: isOk, esCorrecta: isOk };
+          })
           .filter((o) => o.texto.length > 0);
       }
 
