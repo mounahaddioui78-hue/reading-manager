@@ -547,6 +547,26 @@ function renumerarPreguntas() {
 
 btnAddPregunta?.addEventListener("click", () => addPreguntaCard());
 
+function updateSparklines() {
+  const total = Number(kpiTotal?.textContent || 0);
+  const published = Number(kpiPublished?.textContent || 0);
+  const drafts = Number(resumenBorradores?.textContent || 0);
+  const submissions = Number(resumenEntregas?.textContent || 0);
+
+  const values = [total, published, drafts, submissions];
+  const svgs = document.querySelectorAll(".kpi-pastel .spark");
+
+  svgs.forEach((svg, idx) => {
+    const path = svg.querySelector("path");
+    if (!path) return;
+    const val = values[idx] || 0;
+    const peak = Math.max(6, Math.min(24, 26 - Math.min(val, 20)));
+    const mid = Math.max(10, Math.min(28, 22 - Math.min(val * 0.6, 14)));
+    const endY = Math.max(4, 24 - Math.min(val, 18));
+    path.setAttribute("d", `M2 28 Q 22 ${peak}, 40 ${mid} T 78 ${endY}`);
+  });
+}
+
 function updateSummary(readings, entregasCount = 0) {
   const total = readings.length;
   const published = readings.filter((r) => r.estado === "PUBLISHED").length;
@@ -560,6 +580,8 @@ function updateSummary(readings, entregasCount = 0) {
   if (resumenPublicadas) resumenPublicadas.textContent = String(published);
   if (resumenBorradores) resumenBorradores.textContent = String(drafts);
   if (resumenEntregas) resumenEntregas.textContent = String(entregasCount);
+
+  updateSparklines();
 }
 
 function getCourseLabelForReading(reading) {
