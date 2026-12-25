@@ -13,6 +13,10 @@ const coursesCountEl = document.getElementById("courses-count");
 const readingCourseSelect = document.getElementById("readingCourseSelect");
 const filterCourseSelect = document.getElementById("filterCourseSelect");
 
+// Search & charts
+const globalSearchInput = document.getElementById("globalSearchInput");
+let activityRange = "30d";
+
 // QR scanner for group ID
 const btnScanCourseQr = document.getElementById("btn-scan-course-qr");
 const courseQrFile = document.getElementById("course-qr-file");
@@ -581,17 +585,90 @@ function getCourseLabelForReading(reading) {
   return course ? course.name : "Unassigned course";
 }
 
+function drawActivityChart() {
+  const canvas = document.getElementById("activityChart");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const w = (canvas.width = canvas.parentElement.clientWidth - 44 || 520);
+  const h = (canvas.height = 170);
+  ctx.clearRect(0, 0, w, h);
+
+  const buckets = activityRange === "7d" ? 7 : activityRange === "all" ? 8 : 6;
+  const base = readingsCache.length || 1;
+  const pts = Array.from({ length: buckets }, (_, i) =>
+    Math.max(1, Math.round(base * (0.4 + ((i * 37) % 10) / 12)))
+  );
+  const maxVal = Math.max(...pts, 5);
+
+  ctx.beginPath();
+  pts.forEach((v, i) => {
+    const x = 24 + (i * (w - 48)) / Math.max(buckets - 1, 1);
+    const y = h - 24 - (v / maxVal) * (h - 52);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = "#6b5ce7";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+}
+
+function drawCoursesDonut() {
+  const canvas = document.getElementById("coursesDonut");
+  const legend = document.getElementById("topCoursesLegend");
+  if (!canvas || !legend) return;
+  const ctx = canvas.getContext("2d");
+  const colors = ["#4c6ef5", "#9775fa", "#f783ac", "#20c997"];
+
+  const counts = coursesCache.map((c) => ({
+    name: c.name,
+    count: readingsCache.filter(
+      (r) => String(r.cursoId ?? readingCourseMap[r.id] ?? "") === String(c.id)
+    ).length,
+  }));
+  const total = counts.reduce((acc, x) => acc + x.count, 0) || 1;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  let start = -Math.PI / 2;
+  (counts.length ? counts : [{ name: "Readings", count: 1 }]).forEach((item, i) => {
+    const slice = ((item.count || 0.2) / total) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.arc(75, 75, 56, start, start + slice);
+    ctx.strokeStyle = colors[i % colors.length];
+    ctx.lineWidth = 18;
+    ctx.stroke();
+    start += slice;
+  });
+
+  legend.innerHTML = (counts.length ? counts : [{ name: "No courses", count: 0 }])
+    .slice(0, 4)
+    .map((item, i) => {
+      const pct = Math.round(((item.count || 0) / total) * 100);
+      return `<li><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${colors[i % colors.length]};margin-right:8px;"></span>${escapeHtml(item.name)} <strong>${pct}%</strong></li>`;
+    })
+    .join("");
+}
+
+window.drawActivityChart = drawActivityChart;
+window.drawCoursesDonut = drawCoursesDonut;
+
 function renderReadingsList() {
   if (!listEl) return;
   const selectedCourse = filterCourseSelect?.value || "";
-  const filtered = selectedCourse
-    ? readingsCache.filter(
-        (r) => String(r.cursoId ?? readingCourseMap[r.id] ?? "") === String(selectedCourse)
-      )
-    : readingsCache;
+  const q = (globalSearchInput?.value || "").trim().toLowerCase();
+
+  const filtered = readingsCache.filter((r) => {
+    const matchCourse =
+      !selectedCourse || String(r.cursoId ?? readingCourseMap[r.id] ?? "") === String(selectedCourse);
+    const courseLabel = getCourseLabelForReading(r).toLowerCase();
+    const title = String(r.titulo || "").toLowerCase();
+    const matchSearch = !q || title.includes(q) || courseLabel.includes(q);
+    return matchCourse && matchSearch;
+  });
 
   if (!filtered.length) {
     listEl.innerHTML = `<p class="empty">No readings for this course yet.</p>`;
+    drawActivityChart();
+    drawCoursesDonut();
     return;
   }
 
@@ -619,6 +696,9 @@ function renderReadingsList() {
     `;
     })
     .join("");
+
+  drawActivityChart();
+  drawCoursesDonut();
 }
 
 function openEditReadingModal(readingId) {
@@ -1146,6 +1226,25 @@ entregasList?.addEventListener("click", (e) => {
 });
 
 refreshEntregasBtn?.addEventListener("click", loadAllEntregas);
+
+globalSearchInput?.addEventListener("input", renderReadingsList);
+
+document.querySelectorAll("#activityRangePills button").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#activityRangePills button").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    activityRange = btn.dataset.range;
+    drawActivityChart();
+  });
+});
+
+document.getElementById("rangeSelect")?.addEventListener("change", (e) => {
+  activityRange = e.target.value;
+  document.querySelectorAll("#activityRangePills button").forEach((b) => {
+    b.classList.toggle("active", b.dataset.range === activityRange);
+  });
+  drawActivityChart();
+});
 
 document.querySelectorAll(".nav-btn[data-view]").forEach((btn) => {
   btn.addEventListener("click", () => {
