@@ -119,6 +119,9 @@ public class EntregaController {
                     .findFirst()
                     .orElse(null);
 
+            OpcionRespuesta elegidaOp = ra != null ? ra.getOpcion() : null;
+            Long elegidaId = elegidaOp != null ? elegidaOp.getId() : null;
+
             boolean esAbierta = "ABIERTA".equalsIgnoreCase(pregunta.getTipo());
             BigDecimal puntosObtenidos = ra != null && ra.getPuntuacionObtenida() != null
                     ? ra.getPuntuacionObtenida()
@@ -128,8 +131,14 @@ public class EntregaController {
             boolean pendiente = ra != null && Boolean.TRUE.equals(ra.getRequiereRevision());
             if (pendiente) pendientesRevision++;
 
-            boolean acertada = !esAbierta && !pendiente && puntosObtenidos.compareTo(BigDecimal.ZERO) > 0;
+            boolean acertada = !esAbierta && !pendiente
+                    && ((elegidaOp != null && Boolean.TRUE.equals(elegidaOp.getEsCorrecta()))
+                            || puntosObtenidos.compareTo(BigDecimal.ZERO) > 0);
+
             String respuestaTexto = ra != null ? ra.getRespuestaTexto() : null;
+            if ((respuestaTexto == null || respuestaTexto.isBlank()) && elegidaOp != null) {
+                respuestaTexto = elegidaOp.getTexto();
+            }
 
             detalle.add(new DetallePreguntaResponse(
                     pregunta.getId(),
@@ -139,7 +148,7 @@ public class EntregaController {
                     pendiente,
                     puntosObtenidos,
                     maxPuntos,
-                    null,
+                    elegidaId,
                     correctaOp != null ? correctaOp.getId() : null,
                     correctaOp != null ? correctaOp.getTexto() : null,
                     respuestaTexto
@@ -227,7 +236,7 @@ public class EntregaController {
             RespuestaAlumno ra = new RespuestaAlumno();
             ra.setEntrega(guardada);
             ra.setPregunta(pregunta);
-            ra.setRespuestaTexto(respuestaTexto);
+            ra.setPuntuacionMaxSnapshot(maxPuntos);
 
             boolean acertada = false;
             boolean pendiente = false;
@@ -248,11 +257,18 @@ public class EntregaController {
                             .orElse(null);
                 }
 
+                ra.setOpcion(op);
+                if (respuestaTexto == null || respuestaTexto.isBlank()) {
+                    respuestaTexto = op != null ? op.getTexto() : null;
+                }
+                ra.setRespuestaTexto(respuestaTexto);
+
                 acertada = op != null && Boolean.TRUE.equals(op.getEsCorrecta());
                 puntosObtenidos = acertada ? maxPuntos : BigDecimal.ZERO;
                 ra.setRequiereRevision(false);
                 ra.setPuntuacionObtenida(puntosObtenidos);
             } else {
+                ra.setRespuestaTexto(respuestaTexto);
                 pendiente = true;
                 pendientesRevision++;
                 ra.setRequiereRevision(true);
@@ -270,7 +286,7 @@ public class EntregaController {
                     pendiente,
                     puntosObtenidos,
                     maxPuntos,
-                    opcionElegidaId,
+                    op != null ? op.getId() : opcionElegidaId,
                     correctaOp != null ? correctaOp.getId() : null,
                     correctaOp != null ? correctaOp.getTexto() : null,
                     respuestaTexto
