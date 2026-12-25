@@ -57,6 +57,74 @@ let readingCourseMap = JSON.parse(localStorage.getItem(READING_COURSE_MAP_KEY) |
 let qrStream = null;
 let qrRafId = null;
 
+// --- Rich text (Quill) helpers ---
+const QUILL_TOOLBAR = [
+  [{ header: [1, 2, 3, false] }],
+  ["bold", "italic", "underline", "strike"],
+  [{ color: [] }, { background: [] }],
+  [{ list: "ordered" }, { list: "bullet" }],
+  [{ align: [] }],
+  ["link", "image", "blockquote"],
+  ["clean"],
+];
+
+function createQuill(selector) {
+  if (typeof Quill !== "function") return null;
+  const el = document.querySelector(selector);
+  if (!el) return null;
+  return new Quill(el, {
+    theme: "snow",
+    placeholder: "Write the reading text...",
+    modules: { toolbar: QUILL_TOOLBAR },
+  });
+}
+
+const createQuillEditor = createQuill("#reading-editor");
+let editQuillEditor = null;
+
+function sanitizeRichHtml(html) {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = String(html ?? "");
+  tpl.content.querySelectorAll("script, iframe, object, embed, style, link, meta").forEach((el) => el.remove());
+  tpl.content.querySelectorAll("*").forEach((el) => {
+    [...el.attributes].forEach((attr) => {
+      const name = attr.name.toLowerCase();
+      if (name.startsWith("on")) el.removeAttribute(attr.name);
+      if ((name === "href" || name === "src") && /^\s*javascript:/i.test(attr.value)) {
+        el.removeAttribute(attr.name);
+      }
+    });
+  });
+  return tpl.innerHTML;
+}
+
+function getEditorHtml(quillInstance, fallbackInputId) {
+  if (quillInstance) {
+    const plain = quillInstance.getText().trim();
+    const hasMedia = Boolean(quillInstance.root.querySelector("img, video, iframe"));
+    if (!plain && !hasMedia) return "";
+    return quillInstance.root.innerHTML.trim();
+  }
+  return document.getElementById(fallbackInputId)?.value.trim() || "";
+}
+
+function setEditorHtml(quillInstance, html) {
+  if (!quillInstance) return;
+  const clean = sanitizeRichHtml(html || "");
+  if (!clean) {
+    quillInstance.setContents([]);
+    return;
+  }
+  const delta = quillInstance.clipboard.convert({ html: clean });
+  quillInstance.setContents(delta, "silent");
+}
+
+function getExcerptHtml(html) {
+  const clean = sanitizeRichHtml(html || "");
+  if (!clean) return "";
+  return `<div class="rich-content rich-excerpt">${clean}</div>`;
+}
+
 function escapeHtml(text) {
   return String(text ?? "")
     .replaceAll("&", "&amp;")
@@ -535,7 +603,7 @@ function renderReadingsList() {
           <span class="badge">${escapeHtml(r.estado || "DRAFT")}</span>
         </header>
         <p class="muted-link" style="margin-bottom:6px;">${escapeHtml(getCourseLabelForReading(r))}</p>
-        <p>${escapeHtml(r.textoIngles || "")}</p>
+        ${getExcerptHtml(r.textoIngles)}
         <div style="margin-top: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
           <button type="button" class="btn-ghost" data-open-id="${escapeHtml(r.id)}">Open</button>
           <button type="button" class="btn-ghost" data-edit-id="${escapeHtml(r.id)}">Edit</button>
@@ -559,7 +627,7 @@ function openEditReadingModal(readingId) {
     modal.style.cssText =
       "position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9999;";
     modal.innerHTML = `
-      <div style="background:var(--card-bg);color:var(--text);max-width:680px;width:100%;max-height:90vh;overflow:auto;border-radius:16px;padding:24px;box-shadow:0 20px 50px rgba(0,0,0,.25);">
+      <div style="background:var(--card-bg);color:var(--text);max-width:740px;width:100%;max-height:90vh;overflow:auto;border-radius:16px;padding:24px;box-shadow:0 20px 50px rgba(0,0,0,.25);">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px;">
           <h2 style="margin:0;">Edit reading</h2>
           <button type="button" id="er-close" class="btn-ghost">Close</button>
@@ -584,8 +652,8 @@ function openEditReadingModal(readingId) {
             <input type="text" id="er-titulo" required />
           </div>
           <div class="field full">
-            <label for="er-texto">Text</label>
-            <textarea id="er-texto" rows="6" required></textarea>
+            <label for="er-editor">Text</label>
+            <div id="er-editor" class="rich-editor"></div>
           </div>
           <div class="field full" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
             <button type="submit" class="btn-primary">Save changes</button>
@@ -595,6 +663,7 @@ function openEditReadingModal(readingId) {
       </div>
     `;
     document.body.appendChild(modal);
+    editQuillEditor = createQuill("#er-editor");
 
     modal.addEventListener("click", (e) => {
       if (e.target === modal || e.target.id === "er-close") {
@@ -607,12 +676,20 @@ function openEditReadingModal(readingId) {
       const id = Number(document.getElementById("er-id").value);
       const selectedCourseId = document.getElementById("er-course").value;
       const msgEl = document.getElementById("er-msg");
+      const textoHtml = getEditorHtml(editQuillEditor, "er-texto");
+
+      if (!textoHtml) {
+        msgEl.textContent = "Please write the reading text.";
+        msgEl.className = "msg err";
+        return;
+      }
+
       msgEl.textContent = "Saving...";
       msgEl.className = "msg";
 
       const payload = {
         titulo: document.getElementById("er-titulo").value.trim(),
-        textoIngles: document.getElementById("er-texto").value.trim(),
+        textoIngles: textoHtml,
         estado: document.getElementById("er-estado").value,
       };
 
@@ -647,10 +724,10 @@ function openEditReadingModal(readingId) {
 
   document.getElementById("er-id").value = reading.id;
   document.getElementById("er-titulo").value = reading.titulo || "";
-  document.getElementById("er-texto").value = reading.textoIngles || "";
   document.getElementById("er-estado").value = reading.estado || "DRAFT";
   courseSelect.value = String(reading.cursoId ?? readingCourseMap[reading.id] ?? "");
   document.getElementById("er-msg").textContent = "";
+  setEditorHtml(editQuillEditor, reading.textoIngles || "");
 
   modal.style.display = "flex";
 }
@@ -701,12 +778,12 @@ async function openReadingModal(readingId) {
     modal.style.cssText =
       "position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9999;";
     modal.innerHTML = `
-      <div style="background:#fff;color:#111827;max-width:720px;width:100%;max-height:85vh;overflow:auto;border-radius:12px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.25);">
+      <div style="background:#fff;color:#111827;max-width:740px;width:100%;max-height:85vh;overflow:auto;border-radius:12px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.25);">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;">
           <h2 id="rm-modal-title" style="margin:0;"></h2>
           <button type="button" id="rm-modal-close" class="btn-ghost">Close</button>
         </div>
-        <p id="rm-modal-text" style="white-space:pre-wrap;margin-bottom:16px;"></p>
+        <div id="rm-modal-text" class="rich-content" style="margin-bottom:16px;"></div>
         <div id="rm-modal-preguntas"></div>
       </div>
     `;
@@ -717,7 +794,7 @@ async function openReadingModal(readingId) {
   }
 
   document.getElementById("rm-modal-title").textContent = reading.titulo || "Reading";
-  document.getElementById("rm-modal-text").textContent = reading.textoIngles || "";
+  document.getElementById("rm-modal-text").innerHTML = sanitizeRichHtml(reading.textoIngles || "");
 
   const cont = document.getElementById("rm-modal-preguntas");
   if (!preguntas.length) {
@@ -801,12 +878,19 @@ form?.addEventListener("submit", async (e) => {
     return;
   }
 
+  const textoHtml = getEditorHtml(createQuillEditor, "textoIngles");
+  if (!textoHtml) {
+    formMsg.textContent = "❌ Please write the reading text.";
+    formMsg.className = "err";
+    return;
+  }
+
   const course = coursesCache.find((c) => String(c.id) === String(selectedCourseId));
 
   const payload = {
     profesorId: Number(document.getElementById("profesorId").value),
     titulo: document.getElementById("titulo").value.trim(),
-    textoIngles: document.getElementById("textoIngles").value.trim(),
+    textoIngles: textoHtml,
     estado: document.getElementById("estado").value,
     cursoId: Number.isNaN(Number(selectedCourseId)) ? null : Number(selectedCourseId),
     groupId: course?.code || selectedCourseId,
@@ -861,6 +945,7 @@ form?.addEventListener("submit", async (e) => {
     formMsg.textContent = "✅ Reading saved";
     formMsg.classList.add("ok");
     form.reset();
+    setEditorHtml(createQuillEditor, "");
     if (readingCourseSelect) readingCourseSelect.value = selectedCourseId;
     preguntasBuilder.innerHTML = "";
     addPreguntaCard(1);
