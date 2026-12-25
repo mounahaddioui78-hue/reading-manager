@@ -176,6 +176,17 @@ public class EntregaController {
         ));
     }
 
+    @DeleteMapping("/{entregaId}")
+    @Transactional
+    public ResponseEntity<Void> eliminarEntrega(@PathVariable Long entregaId) {
+        if (!entregaRepository.existsById(entregaId)) {
+            return ResponseEntity.notFound().build();
+        }
+        respuestaAlumnoRepository.deleteAll(respuestaAlumnoRepository.findByEntregaId(entregaId));
+        entregaRepository.deleteById(entregaId);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping
     @Transactional
     public ResponseEntity<EntregaConCorreccionResponse> crear(@RequestBody CrearEntregaRequest req) {
