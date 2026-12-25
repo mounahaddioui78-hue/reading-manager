@@ -54,6 +54,7 @@ const QR_HOST_STORAGE_KEY = "rm_qr_host";
 let coursesCache = [];
 let readingsCache = [];
 let readingCourseMap = JSON.parse(localStorage.getItem(READING_COURSE_MAP_KEY) || "{}");
+const expandedReadingIds = new Set();
 let qrStream = null;
 let qrRafId = null;
 
@@ -346,7 +347,7 @@ function renderCourses() {
           <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="btn-ghost" data-course-qr="${escapeHtml(c.id)}">Group QR</button>
             <button type="button" class="btn-ghost" data-course-select="${escapeHtml(c.id)}">Use for new reading</button>
-            <button type="button" class="btn-ghost" data-course-delete="${escapeHtml(c.id)}">Delete</button>
+            <button type="button" class="btn-ghost btn-danger-ghost" data-course-delete="${escapeHtml(c.id)}">Delete</button>
           </div>
         </article>
       `;
@@ -595,24 +596,28 @@ function renderReadingsList() {
   }
 
   listEl.innerHTML = filtered
-    .map(
-      (r) => `
-      <article class="reading-item">
+    .map((r) => {
+      const isOpen = expandedReadingIds.has(Number(r.id));
+      return `
+      <article class="reading-item reading-collapse ${isOpen ? "is-open" : ""}">
         <header>
           <h3>${escapeHtml(r.titulo || "Untitled")}</h3>
           <span class="badge">${escapeHtml(r.estado || "DRAFT")}</span>
         </header>
         <p class="muted-link" style="margin-bottom:6px;">${escapeHtml(getCourseLabelForReading(r))}</p>
-        ${getExcerptHtml(r.textoIngles)}
+        <div class="reading-collapse-body">
+          ${getExcerptHtml(r.textoIngles)}
+        </div>
         <div style="margin-top: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+          <button type="button" class="btn-ghost" data-toggle-id="${escapeHtml(r.id)}">${isOpen ? "Collapse" : "Expand"}</button>
           <button type="button" class="btn-ghost" data-open-id="${escapeHtml(r.id)}">Open</button>
           <button type="button" class="btn-ghost" data-edit-id="${escapeHtml(r.id)}">Edit</button>
           <button type="button" class="btn-ghost" data-qr-id="${escapeHtml(r.id)}">Show QR</button>
-          <button type="button" class="btn-ghost" data-delete-id="${escapeHtml(r.id)}" style="color:var(--danger);">Delete</button>
+          <button type="button" class="btn-ghost btn-danger-ghost" data-delete-id="${escapeHtml(r.id)}">Delete</button>
         </div>
       </article>
-    `
-    )
+    `;
+    })
     .join("");
 }
 
@@ -746,6 +751,7 @@ async function deleteReadingById(readingId) {
     }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
+    expandedReadingIds.delete(Number(readingId));
     delete readingCourseMap[readingId];
     localStorage.setItem(READING_COURSE_MAP_KEY, JSON.stringify(readingCourseMap));
 
@@ -841,6 +847,15 @@ async function loadReadings() {
 }
 
 listEl?.addEventListener("click", (e) => {
+  const toggleBtn = e.target.closest("[data-toggle-id]");
+  if (toggleBtn) {
+    const id = Number(toggleBtn.dataset.toggleId);
+    if (expandedReadingIds.has(id)) expandedReadingIds.delete(id);
+    else expandedReadingIds.add(id);
+    renderReadingsList();
+    return;
+  }
+
   const openBtn = e.target.closest("[data-open-id]");
   if (openBtn) {
     openReadingModal(Number(openBtn.dataset.openId));
@@ -962,6 +977,22 @@ refreshBtn?.addEventListener("click", async () => {
   await loadReadings();
 });
 
+async function deleteEntregaById(entregaId) {
+  if (!window.confirm("Delete this submission and its answers?")) return;
+  try {
+    const res = await fetch(`/api/entregas/${entregaId}`, { method: "DELETE" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+    const modal = document.getElementById("entrega-modal");
+    if (modal && Number(modal.dataset.entregaId) === Number(entregaId)) {
+      modal.style.display = "none";
+    }
+    await loadAllEntregas();
+  } catch (err) {
+    alert(`Could not delete submission: ${err.message}`);
+  }
+}
+
 async function openEntregaModal(entregaId) {
   let data = null;
   try {
@@ -981,7 +1012,10 @@ async function openEntregaModal(entregaId) {
       <div style="background:#fff;color:#111827;max-width:740px;width:100%;max-height:85vh;overflow:auto;border-radius:12px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.25);">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;">
           <h2 id="em-title" style="margin:0;"></h2>
-          <button type="button" id="em-close" class="btn-ghost">Close</button>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button type="button" id="em-delete" class="btn-ghost btn-danger-ghost">Delete</button>
+            <button type="button" id="em-close" class="btn-ghost">Close</button>
+          </div>
         </div>
         <p id="em-score" class="msg ok"></p>
         <div id="em-detalle"></div>
@@ -990,8 +1024,13 @@ async function openEntregaModal(entregaId) {
     document.body.appendChild(modal);
     modal.addEventListener("click", (e) => {
       if (e.target === modal || e.target.id === "em-close") modal.style.display = "none";
+      if (e.target.id === "em-delete" && modal.dataset.entregaId) {
+        deleteEntregaById(Number(modal.dataset.entregaId));
+      }
     });
   }
+
+  modal.dataset.entregaId = String(entregaId);
 
   if (!data) {
     document.getElementById("em-title").textContent = "Submission";
@@ -1082,8 +1121,9 @@ async function loadAllEntregas() {
             <span class="badge">Attempt ${escapeHtml(e.numeroIntento ?? 1)}</span>
           </header>
           <p>Submitted for <strong>${escapeHtml(e.readingTitulo)}</strong>${escapeHtml(e.groupPart)}</p>
-          <div style="margin-top:8px;">
+          <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="btn-ghost" data-entrega-id="${escapeHtml(e.id)}">View answers</button>
+            <button type="button" class="btn-ghost btn-danger-ghost" data-delete-entrega-id="${escapeHtml(e.id)}">Delete</button>
           </div>
         </article>
       `
@@ -1095,6 +1135,11 @@ async function loadAllEntregas() {
 }
 
 entregasList?.addEventListener("click", (e) => {
+  const delBtn = e.target.closest("[data-delete-entrega-id]");
+  if (delBtn) {
+    deleteEntregaById(Number(delBtn.dataset.deleteEntregaId));
+    return;
+  }
   const btn = e.target.closest("[data-entrega-id]");
   if (!btn) return;
   openEntregaModal(Number(btn.dataset.entregaId));
