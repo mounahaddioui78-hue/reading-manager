@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -170,6 +171,7 @@ public class EntregaController {
     }
 
     @PostMapping
+    @Transactional
     public ResponseEntity<EntregaConCorreccionResponse> crear(@RequestBody CrearEntregaRequest req) {
         Reading reading = null;
         if (req.readingId() != null) {
@@ -241,9 +243,9 @@ public class EntregaController {
             boolean acertada = false;
             boolean pendiente = false;
             BigDecimal puntosObtenidos = BigDecimal.ZERO;
+            OpcionRespuesta op = null;
 
             if (!esAbierta) {
-                OpcionRespuesta op = null;
                 if (opcionElegidaId != null) {
                     op = opciones.stream()
                             .filter(o -> Objects.equals(o.getId(), opcionElegidaId))
