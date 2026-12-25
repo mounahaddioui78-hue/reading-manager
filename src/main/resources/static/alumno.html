@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Reading Manager — Student</title>
   <link rel="stylesheet" href="styles.css" />
+  <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet" />
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#111827" />
   <script>
@@ -27,7 +28,7 @@
             <div class="panel-head">
               <h2>Reading text</h2>
             </div>
-            <p id="reading-text" class="empty">Loading content...</p>
+            <div id="reading-text" class="rich-content empty">Loading content...</div>
             <p id="status-alert" class="msg err" style="display: none;"></p>
           </div>
 
@@ -82,6 +83,22 @@
         .replaceAll("'", "&#039;");
     }
 
+    function sanitizeRichHtml(html) {
+      const tpl = document.createElement("template");
+      tpl.innerHTML = String(html ?? "");
+      tpl.content.querySelectorAll("script, iframe, object, embed, style, link, meta").forEach((el) => el.remove());
+      tpl.content.querySelectorAll("*").forEach((el) => {
+        [...el.attributes].forEach((attr) => {
+          const name = attr.name.toLowerCase();
+          if (name.startsWith("on")) el.removeAttribute(attr.name);
+          if ((name === "href" || name === "src") && /^\s*javascript:/i.test(attr.value)) {
+            el.removeAttribute(attr.name);
+          }
+        });
+      });
+      return tpl.innerHTML;
+    }
+
     function setBlocked(reason) {
       submitBtn.disabled = true;
       alertEl.textContent = reason;
@@ -90,7 +107,7 @@
 
     function showSubmittedMessage(studentName, id) {
       const idText = id ? ` (#${id})` : "";
-      entregaMsg.textContent = `✅ Prueba entregada / subida a nombre de ${studentName}${idText}.`;
+      entregaMsg.textContent = `✅ Submission uploaded for ${studentName}${idText}.`;
       entregaMsg.className = "msg ok";
     }
 
@@ -213,7 +230,8 @@
         currentReading = await res.json();
         titleEl.textContent = currentReading.titulo || "Exam";
         statusEl.textContent = currentReading.estado || "DRAFT";
-        textEl.textContent = currentReading.textoIngles || "";
+        textEl.classList.remove("empty");
+        textEl.innerHTML = sanitizeRichHtml(currentReading.textoIngles || "");
 
         if (currentReading.estado !== "PUBLISHED") {
           setBlocked(`Exam unavailable (status: ${currentReading.estado}).`);
@@ -300,13 +318,8 @@
           return;
         }
 
-        const msg = String(data.error || data.message || `HTTP ${res.status}`);
-        if (res.status === 409 || /duplicad/i.test(msg)) {
-          showSubmittedMessage(studentName, data.id);
-          return;
-        }
-
-        throw new Error(msg);
+        const msg = String(data.error || data.message || rawText || `HTTP ${res.status}`);
+        throw new Error(res.status === 409 ? `Conflict (409): ${msg}` : msg);
       } catch (err) {
         entregaMsg.textContent = err.message || "Could not confirm submission.";
         entregaMsg.className = "msg err";
