@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="styles.css" />
   <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet" />
   <link rel="manifest" href="/manifest.json" />
-  <meta name="theme-color" content="#111827" />
+  <meta name="theme-color" content="#6b5ce7" />
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.min.js"></script>
   <script>
@@ -20,6 +20,7 @@
   <div class="app-shell">
     <aside class="sidebar">
       <div class="brand">
+        <span class="brand-dot">RM</span>
         <strong>ReadingManager</strong>
       </div>
       <nav class="nav">
@@ -33,11 +34,21 @@
 
     <div class="main-wrap">
       <header class="topbar">
-        <h1 id="page-title">Dashboard</h1>
-        <button type="button" id="btn-refresh" class="btn-ghost">Reload</button>
+        <div class="search-wrap">
+          <input type="text" id="globalSearchInput" placeholder="Search for readings, courses..." />
+        </div>
+        <div class="topbar-actions">
+          <select id="rangeSelect" class="pill-select">
+            <option value="30d">This semester</option>
+            <option value="7d">7 days</option>
+            <option value="all">All time</option>
+          </select>
+          <button type="button" id="btn-refresh" class="btn-ghost">Reload</button>
+          <span class="avatar-chip">M</span>
+        </div>
       </header>
 
-      <main class="content-grid">
+      <main class="content-grid dashboard-full">
         <section class="center-col">
           <!-- QR preview -->
           <div id="qr-preview" class="panel" style="display:none;">
@@ -58,15 +69,65 @@
           </div>
 
           <!-- DASHBOARD -->
-          <div class="panel view-section" data-section="dashboard">
-            <div class="panel-head">
-              <h2>Readings</h2>
-              <div style="display:flex; gap:8px; align-items:center;">
-                <select id="filterCourseSelect"></select>
-                <span id="readings-count" class="badge">0</span>
+          <div class="view-section" data-section="dashboard">
+            <div class="dash-hero">
+              <div>
+                <h1 id="page-title">Dashboard</h1>
+                <p class="muted-sub">Welcome back! Here's an overview of your readings.</p>
               </div>
             </div>
-            <div id="readings-list" class="list"></div>
+
+            <div class="kpi-grid-4">
+              <div class="kpi-pastel kpi-blue">
+                <div><strong id="kpi-total">0</strong><small>Total Readings</small></div>
+                <svg class="spark" viewBox="0 0 80 34"><path d="M2 28 Q 22 10, 40 20 T 78 8" fill="none" stroke="currentColor" stroke-width="3"/></svg>
+              </div>
+              <div class="kpi-pastel kpi-purple">
+                <div><strong id="kpi-published">0</strong><small>Published</small></div>
+                <svg class="spark" viewBox="0 0 80 34"><path d="M2 26 Q 24 22, 42 12 T 78 16" fill="none" stroke="currentColor" stroke-width="3"/></svg>
+              </div>
+              <div class="kpi-pastel kpi-peach">
+                <div><strong id="resumen-borradores">0</strong><small>Drafts</small></div>
+                <svg class="spark" viewBox="0 0 80 34"><path d="M2 30 Q 26 16, 48 22 T 78 10" fill="none" stroke="currentColor" stroke-width="3"/></svg>
+              </div>
+              <div class="kpi-pastel kpi-mint">
+                <div><strong id="resumen-entregas">0</strong><small>Submissions</small></div>
+                <svg class="spark" viewBox="0 0 80 34"><path d="M2 25 Q 20 12, 44 18 T 78 6" fill="none" stroke="currentColor" stroke-width="3"/></svg>
+              </div>
+            </div>
+
+            <div class="charts-grid">
+              <div class="panel">
+                <div class="panel-head">
+                  <h3>Activity Overview</h3>
+                  <div class="seg-pills" id="activityRangePills">
+                    <button type="button" data-range="7d">7 days</button>
+                    <button type="button" data-range="30d" class="active">30 days</button>
+                    <button type="button" data-range="all">All time</button>
+                  </div>
+                </div>
+                <canvas id="activityChart" height="170"></canvas>
+              </div>
+
+              <div class="panel">
+                <div class="panel-head"><h3>Top Courses</h3></div>
+                <div class="donut-wrap">
+                  <canvas id="coursesDonut" width="150" height="150"></canvas>
+                  <ul id="topCoursesLegend" class="legend-list"></ul>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <h2>Recent Readings</h2>
+                <div style="display:flex; gap:8px; align-items:center;">
+                  <select id="filterCourseSelect"></select>
+                  <span id="readings-count" class="badge">0</span>
+                </div>
+              </div>
+              <div id="readings-list" class="list"></div>
+            </div>
           </div>
 
           <!-- COURSES -->
@@ -161,18 +222,9 @@
           </div>
         </section>
 
-        <aside class="side-col">
-          <div class="panel">
-            <div class="panel-head">
-              <h2>Summary</h2>
-            </div>
-            <p>Readings: <strong id="kpi-total">0</strong></p>
-            <p>Published: <strong id="kpi-published">0</strong></p>
-            <p>Drafts: <strong id="resumen-borradores">0</strong></p>
-            <p>Submissions: <strong id="resumen-entregas">0</strong></p>
-            <span id="resumen-lecturas" style="display:none;">0</span>
-            <span id="resumen-publicadas" style="display:none;">0</span>
-          </div>
+        <aside class="side-col" style="display:none;">
+          <span id="resumen-lecturas">0</span>
+          <span id="resumen-publicadas">0</span>
         </aside>
       </main>
     </div>
@@ -196,6 +248,10 @@
       });
       const titleEl = document.getElementById("page-title");
       if (titleEl && navTitles[view]) titleEl.textContent = navTitles[view];
+      if (view === "dashboard") {
+        window.drawActivityChart?.();
+        window.drawCoursesDonut?.();
+      }
     }
 
     document.querySelectorAll(".nav-btn[data-view]").forEach((btn) => {
