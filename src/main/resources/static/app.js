@@ -3,7 +3,6 @@ const formMsg = document.getElementById("form-msg");
 const listEl = document.getElementById("readings-list");
 const refreshBtn = document.getElementById("btn-refresh");
 
-// Courses / Groups
 const courseForm = document.getElementById("course-form");
 const courseNameInput = document.getElementById("courseName");
 const courseCodeInput = document.getElementById("courseCode");
@@ -13,18 +12,15 @@ const coursesCountEl = document.getElementById("courses-count");
 const readingCourseSelect = document.getElementById("readingCourseSelect");
 const filterCourseSelect = document.getElementById("filterCourseSelect");
 
-// Search & charts
 const globalSearchInput = document.getElementById("globalSearchInput");
 let activityRange = "30d";
 
-// QR scanner for group ID
 const btnScanCourseQr = document.getElementById("btn-scan-course-qr");
 const courseQrFile = document.getElementById("course-qr-file");
 const qrCameraBox = document.getElementById("qr-camera-box");
 const qrVideo = document.getElementById("qr-video");
 const btnStopQr = document.getElementById("btn-stop-qr");
 
-// QR preview
 const qrPreview = document.getElementById("qr-preview");
 const qrTitle = document.getElementById("qr-title");
 const qrImg = document.getElementById("qr-img");
@@ -34,15 +30,12 @@ const closeQrBtn = document.getElementById("btn-close-qr");
 const copyQrBtn = document.getElementById("btn-copy-qr-url");
 const qrHostInput = document.getElementById("qrHostInput");
 
-// Questions builder
 const preguntasBuilder = document.getElementById("preguntas-builder");
 const btnAddPregunta = document.getElementById("btn-add-pregunta");
 
-// Submissions
 const entregasList = document.getElementById("entregas-list");
 const refreshEntregasBtn = document.getElementById("btn-refresh-entregas");
 
-// Summary
 const kpiTotal = document.getElementById("kpi-total");
 const kpiPublished = document.getElementById("kpi-published");
 const readingsCount = document.getElementById("readings-count");
@@ -62,7 +55,6 @@ const expandedReadingIds = new Set();
 let qrStream = null;
 let qrRafId = null;
 
-// --- Rich text (Quill) helpers ---
 const QUILL_TOOLBAR = [
   [{ header: [1, 2, 3, false] }],
   ["bold", "italic", "underline", "strike"],
@@ -189,17 +181,16 @@ copyQrBtn?.addEventListener("click", async () => {
   if (!qrUrlInput?.value) return;
   try {
     await navigator.clipboard.writeText(qrUrlInput.value);
-    qrCopyMsg.textContent = "✅ Copied";
+    qrCopyMsg.textContent = "Copied";
     qrCopyMsg.className = "msg ok";
   } catch {
     qrUrlInput.select();
     document.execCommand("copy");
-    qrCopyMsg.textContent = "✅ Copied";
+    qrCopyMsg.textContent = "Copied";
     qrCopyMsg.className = "msg ok";
   }
 });
 
-// --- QR scanner helpers ---
 function parseCodeFromQr(rawText) {
   const txt = String(rawText || "").trim();
   if (!txt) return "";
@@ -258,7 +249,7 @@ btnScanCourseQr?.addEventListener("click", async () => {
         const code = jsQR(imgData.data, imgData.width, imgData.height);
         if (code?.data) {
           courseCodeInput.value = parseCodeFromQr(code.data);
-          courseMsg.textContent = "✅ QR scanned";
+          courseMsg.textContent = "QR scanned";
           courseMsg.className = "msg ok";
           stopQrCamera();
           return;
@@ -287,7 +278,7 @@ courseQrFile?.addEventListener("change", (e) => {
     const code = jsQR(data.data, data.width, data.height);
     if (code?.data) {
       courseCodeInput.value = parseCodeFromQr(code.data);
-      courseMsg.textContent = "✅ QR read from image";
+      courseMsg.textContent = "QR read from image";
       courseMsg.className = "msg ok";
     } else {
       courseMsg.textContent = "No QR code detected in image.";
@@ -298,7 +289,6 @@ courseQrFile?.addEventListener("change", (e) => {
   img.src = URL.createObjectURL(file);
 });
 
-// --- Courses / Groups ---
 function saveLocalCourses() {
   localStorage.setItem(COURSES_STORAGE_KEY, JSON.stringify(coursesCache));
 }
@@ -310,9 +300,7 @@ function renderCourseSelects() {
   if (readingCourseSelect) {
     readingCourseSelect.innerHTML =
       `<option value="">Select a course</option>` +
-      coursesCache
-        .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`)
-        .join("");
+      coursesCache.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("");
     if (previousFormCourse) readingCourseSelect.value = previousFormCourse;
     else if (coursesCache.length) readingCourseSelect.value = String(coursesCache[0].id);
   }
@@ -320,9 +308,7 @@ function renderCourseSelects() {
   if (filterCourseSelect) {
     filterCourseSelect.innerHTML =
       `<option value="">All courses</option>` +
-      coursesCache
-        .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`)
-        .join("");
+      coursesCache.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("");
     filterCourseSelect.value = previousFilterCourse;
   }
 }
@@ -418,7 +404,7 @@ courseForm?.addEventListener("submit", async (e) => {
 
   courseForm.reset();
   stopQrCamera();
-  courseMsg.textContent = "✅ Course created";
+  courseMsg.textContent = "Course created";
   courseMsg.classList.add("ok");
   showQrForCourse(created);
 });
@@ -444,7 +430,6 @@ coursesListEl?.addEventListener("click", async (e) => {
     const id = String(delBtn.dataset.courseDelete);
     const course = coursesCache.find((c) => String(c.id) === id);
     if (!course) return;
-
     if (!window.confirm(`Delete course "${course.name}"?`)) return;
 
     if (!id.startsWith("local-")) {
@@ -474,7 +459,6 @@ coursesListEl?.addEventListener("click", async (e) => {
 
 filterCourseSelect?.addEventListener("change", renderReadingsList);
 
-// --- Questions builder ---
 function addPreguntaCard(ordenInicial = null) {
   if (!preguntasBuilder) return;
   const index = preguntasBuilder.children.length + 1;
@@ -512,7 +496,7 @@ function addPreguntaCard(ordenInicial = null) {
           <div class="op-row" style="display:flex;gap:8px;margin-bottom:6px;align-items:center;">
             <input type="text" class="op-texto" placeholder="${ph}" style="flex:1;" />
             <input type="radio" name="${radioGroup}" class="op-ok" ${idx === 0 ? "checked" : ""} style="width:18px;height:18px;cursor:pointer;" />
-            <button type="button" class="btn-ghost btn-set-ok" style="padding:4px 8px;">${idx === 0 ? "✅ Correct" : "Set correct"}</button>
+            <button type="button" class="btn-ghost btn-set-ok" style="padding:4px 8px;">${idx === 0 ? "Correct" : "Set correct"}</button>
           </div>
         `
           )
@@ -528,7 +512,7 @@ function addPreguntaCard(ordenInicial = null) {
       const btn = row.querySelector(".btn-set-ok");
       const isActive = i === activeIdx;
       radio.checked = isActive;
-      btn.textContent = isActive ? "✅ Correct" : "Set correct";
+      btn.textContent = isActive ? "Correct" : "Set correct";
     });
   };
 
@@ -563,7 +547,6 @@ function renumerarPreguntas() {
 
 btnAddPregunta?.addEventListener("click", () => addPreguntaCard());
 
-// --- Readings + Summary ---
 function updateSummary(readings, entregasCount = 0) {
   const total = readings.length;
   const published = readings.filter((r) => r.estado === "PUBLISHED").length;
@@ -589,27 +572,69 @@ function drawActivityChart() {
   const canvas = document.getElementById("activityChart");
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
-  const w = (canvas.width = canvas.parentElement.clientWidth - 44 || 520);
-  const h = (canvas.height = 170);
+  const w = (canvas.width = Math.max(260, (canvas.parentElement?.clientWidth || 520) - 44));
+  const h = (canvas.height = 190);
   ctx.clearRect(0, 0, w, h);
 
   const buckets = activityRange === "7d" ? 7 : activityRange === "all" ? 8 : 6;
   const base = readingsCache.length || 1;
   const pts = Array.from({ length: buckets }, (_, i) =>
-    Math.max(1, Math.round(base * (0.4 + ((i * 37) % 10) / 12)))
+    Math.max(1, Math.round(base * (0.35 + ((i * 29) % 10) / 14)))
   );
   const maxVal = Math.max(...pts, 5);
 
+  const padL = 34;
+  const padR = 18;
+  const padT = 16;
+  const padB = 28;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+
+  ctx.font = "11px -apple-system, sans-serif";
+  ctx.fillStyle = "#7c849e";
+  ctx.strokeStyle = "#ece9f7";
+  ctx.lineWidth = 1;
+  for (let g = 0; g <= 3; g++) {
+    const val = Math.round((maxVal * g) / 3);
+    const y = padT + plotH - (g / 3) * plotH;
+    ctx.beginPath();
+    ctx.moveTo(padL, y);
+    ctx.lineTo(w - padR, y);
+    ctx.stroke();
+    ctx.fillText(String(val), 6, y + 4);
+  }
+
+  const coords = pts.map((v, i) => ({
+    x: padL + (i * plotW) / Math.max(buckets - 1, 1),
+    y: padT + plotH - (v / maxVal) * plotH,
+    v,
+  }));
+
+  const grad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+  grad.addColorStop(0, "rgba(107, 92, 231, 0.24)");
+  grad.addColorStop(1, "rgba(107, 92, 231, 0.0)");
   ctx.beginPath();
-  pts.forEach((v, i) => {
-    const x = 24 + (i * (w - 48)) / Math.max(buckets - 1, 1);
-    const y = h - 24 - (v / maxVal) * (h - 52);
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  });
+  coords.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+  ctx.lineTo(coords[coords.length - 1].x, padT + plotH);
+  ctx.lineTo(coords[0].x, padT + plotH);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  ctx.beginPath();
+  coords.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
   ctx.strokeStyle = "#6b5ce7";
   ctx.lineWidth = 3;
   ctx.stroke();
+
+  coords.forEach((p, i) => {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+    ctx.fillStyle = "#6b5ce7";
+    ctx.fill();
+    ctx.fillStyle = "#7c849e";
+    ctx.fillText(`P${i + 1}`, p.x - 7, h - 8);
+  });
 }
 
 function drawCoursesDonut() {
@@ -625,24 +650,45 @@ function drawCoursesDonut() {
       (r) => String(r.cursoId ?? readingCourseMap[r.id] ?? "") === String(c.id)
     ).length,
   }));
-  const total = counts.reduce((acc, x) => acc + x.count, 0) || 1;
+  const total = counts.reduce((acc, x) => acc + x.count, 0);
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  let start = -Math.PI / 2;
-  (counts.length ? counts : [{ name: "Readings", count: 1 }]).forEach((item, i) => {
-    const slice = ((item.count || 0.2) / total) * Math.PI * 2;
+
+  if (!total) {
     ctx.beginPath();
-    ctx.arc(75, 75, 56, start, start + slice);
+    ctx.arc(75, 75, 54, 0, Math.PI * 2);
+    ctx.strokeStyle = "#ece9f7";
+    ctx.lineWidth = 18;
+    ctx.stroke();
+    legend.innerHTML = `<li class="empty">No readings assigned</li>`;
+    return;
+  }
+
+  let start = -Math.PI / 2;
+  const active = counts.filter((c) => c.count > 0);
+  active.forEach((item, i) => {
+    const slice = (item.count / total) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.arc(75, 75, 54, start, start + slice);
     ctx.strokeStyle = colors[i % colors.length];
     ctx.lineWidth = 18;
     ctx.stroke();
     start += slice;
   });
 
-  legend.innerHTML = (counts.length ? counts : [{ name: "No courses", count: 0 }])
+  ctx.fillStyle = "#1f243b";
+  ctx.font = "700 18px -apple-system, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(`${Math.round((active[0].count / total) * 100)}%`, 75, 74);
+  ctx.fillStyle = "#7c849e";
+  ctx.font = "600 11px -apple-system, sans-serif";
+  ctx.fillText(active[0].name.slice(0, 10), 75, 91);
+  ctx.textAlign = "left";
+
+  legend.innerHTML = active
     .slice(0, 4)
     .map((item, i) => {
-      const pct = Math.round(((item.count || 0) / total) * 100);
+      const pct = Math.round((item.count / total) * 100);
       return `<li><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${colors[i % colors.length]};margin-right:8px;"></span>${escapeHtml(item.name)} <strong>${pct}%</strong></li>`;
     })
     .join("");
@@ -803,9 +849,7 @@ function openEditReadingModal(readingId) {
   const courseSelect = document.getElementById("er-course");
   courseSelect.innerHTML =
     `<option value="">Unassigned course</option>` +
-    coursesCache
-      .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`)
-      .join("");
+    coursesCache.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("");
 
   document.getElementById("er-id").value = reading.id;
   document.getElementById("er-titulo").value = reading.titulo || "";
@@ -968,15 +1012,15 @@ form?.addEventListener("submit", async (e) => {
 
   const selectedCourseId = readingCourseSelect?.value || "";
   if (!selectedCourseId) {
-    formMsg.textContent = "❌ Create or select a course first.";
-    formMsg.className = "err";
+    formMsg.textContent = "Create or select a course first.";
+    formMsg.className = "msg err";
     return;
   }
 
   const textoHtml = getEditorHtml(createQuillEditor, "textoIngles");
   if (!textoHtml) {
-    formMsg.textContent = "❌ Please write the reading text.";
-    formMsg.className = "err";
+    formMsg.textContent = "Please write the reading text.";
+    formMsg.className = "msg err";
     return;
   }
 
@@ -1037,7 +1081,7 @@ form?.addEventListener("submit", async (e) => {
       if (!pRes.ok) throw new Error(`Reading saved, but question ${preg.orden} failed`);
     }
 
-    formMsg.textContent = "✅ Reading saved";
+    formMsg.textContent = "Reading saved";
     formMsg.classList.add("ok");
     form.reset();
     setEditorHtml(createQuillEditor, "");
@@ -1047,7 +1091,7 @@ form?.addEventListener("submit", async (e) => {
     await loadReadings();
     showQrForReading(creada);
   } catch (err) {
-    formMsg.textContent = `❌ ${err.message}`;
+    formMsg.textContent = err.message;
     formMsg.classList.add("err");
   }
 });
@@ -1174,12 +1218,7 @@ async function loadAllEntregas() {
           const groupId = e.grupoId ?? r.cursoId ?? readingCourseMap[r.id];
           const course = coursesCache.find((c) => String(c.id) === String(groupId));
           const groupPart = course ? ` · ${course.name}` : "";
-
-          return {
-            ...e,
-            readingTitulo: r.titulo || "Reading",
-            groupPart,
-          };
+          return { ...e, readingTitulo: r.titulo || "Reading", groupPart };
         });
       })
     );
