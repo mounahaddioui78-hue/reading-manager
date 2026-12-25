@@ -87,6 +87,7 @@ public class EntregaController {
     }
 
     @GetMapping("/{entregaId}/detalle")
+    @Transactional(readOnly = true)
     public ResponseEntity<EntregaConCorreccionResponse> detalle(@PathVariable Long entregaId) {
         Entrega entrega = entregaRepository.findById(entregaId).orElse(null);
         if (entrega == null) {
@@ -120,8 +121,13 @@ public class EntregaController {
                     .findFirst()
                     .orElse(null);
 
-            OpcionRespuesta elegidaOp = ra != null ? ra.getOpcion() : null;
-            Long elegidaId = elegidaOp != null ? elegidaOp.getId() : null;
+            Long elegidaId = ra != null && ra.getOpcion() != null ? ra.getOpcion().getId() : null;
+            OpcionRespuesta elegidaOp = elegidaId != null
+                    ? opciones.stream()
+                            .filter(o -> Objects.equals(o.getId(), elegidaId))
+                            .findFirst()
+                            .orElseGet(() -> opcionRespuestaRepository.findById(elegidaId).orElse(null))
+                    : null;
 
             boolean esAbierta = "ABIERTA".equalsIgnoreCase(pregunta.getTipo());
             BigDecimal puntosObtenidos = ra != null && ra.getPuntuacionObtenida() != null
