@@ -416,7 +416,7 @@ function renderCourses() {
                   <span class="badge" style="margin-left:8px;">${escapeHtml(r.estado || "DRAFT")}</span>
                 </div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <button type="button" class="btn-ghost" data-open-id="${escapeHtml(r.id)}">Open & questions</button>
+                  <button type="button" class="btn-ghost" data-open-id="${escapeHtml(r.id)}">Open</button>
                   <button type="button" class="btn-ghost" data-edit-id="${escapeHtml(r.id)}">Edit</button>
                   <button type="button" class="btn-ghost" data-qr-id="${escapeHtml(r.id)}">QR</button>
                 </div>
