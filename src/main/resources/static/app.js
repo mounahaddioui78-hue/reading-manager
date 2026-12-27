@@ -609,7 +609,7 @@ function addPreguntaCard(ordenInicial = null) {
         <label>Type</label>
         <select class="preg-tipo">
           <option value="TEST">TEST</option>
-          <option value="ABIERTA">ABIERTA</option>
+          <option value="ABIERTA">OPEN</option>
         </select>
       </div>
       <div class="field">
@@ -1080,7 +1080,7 @@ function renderEditableQuestions(readingId, preguntas) {
               <label>Type</label>
               <select class="rm-q-tipo">
                 <option value="TEST" ${(p.tipo || "TEST") === "TEST" ? "selected" : ""}>TEST</option>
-                <option value="ABIERTA" ${(p.tipo || "") === "ABIERTA" ? "selected" : ""}>ABIERTA</option>
+                <option value="ABIERTA" ${(p.tipo || "") === "ABIERTA" ? "selected" : ""}>OPEN</option>
               </select>
             </div>
             <div class="field">
