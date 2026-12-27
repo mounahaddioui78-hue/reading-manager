@@ -887,7 +887,7 @@ function renderReadingsList() {
         </div>
         <div style="margin-top: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
           <button type="button" class="btn-ghost" data-toggle-id="${escapeHtml(r.id)}">${isOpen ? "Collapse" : "Expand"}</button>
-          <button type="button" class="btn-ghost" data-open-id="${escapeHtml(r.id)}">Open & questions</button>
+          <button type="button" class="btn-ghost" data-open-id="${escapeHtml(r.id)}">Open</button>
           <button type="button" class="btn-ghost" data-edit-id="${escapeHtml(r.id)}">Edit</button>
           <button type="button" class="btn-ghost" data-qr-id="${escapeHtml(r.id)}">Show QR</button>
           <button type="button" class="btn-ghost btn-danger-ghost" data-delete-id="${escapeHtml(r.id)}">Delete</button>
