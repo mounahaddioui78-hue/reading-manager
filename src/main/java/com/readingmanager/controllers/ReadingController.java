@@ -1,9 +1,9 @@
 package com.readingmanager.controllers;
 
+import com.readingmanager.models.Entrega;
 import com.readingmanager.models.Profesor;
 import com.readingmanager.models.Reading;
 import com.readingmanager.repositories.EntregaRepository;
-import com.readingmanager.repositories.PreguntaRepository;
 import com.readingmanager.repositories.ProfesorRepository;
 import com.readingmanager.repositories.ReadingRepository;
 import java.util.List;
@@ -21,17 +21,14 @@ public class ReadingController {
     private final ReadingRepository readingRepository;
     private final ProfesorRepository profesorRepository;
     private final EntregaRepository entregaRepository;
-    private final PreguntaRepository preguntaRepository;
 
     public ReadingController(
             ReadingRepository readingRepository,
             ProfesorRepository profesorRepository,
-            EntregaRepository entregaRepository,
-            PreguntaRepository preguntaRepository) {
+            EntregaRepository entregaRepository) {
         this.readingRepository = readingRepository;
         this.profesorRepository = profesorRepository;
         this.entregaRepository = entregaRepository;
-        this.preguntaRepository = preguntaRepository;
     }
 
     @GetMapping("/qr/{tokenQr}")
@@ -112,8 +109,10 @@ public class ReadingController {
         }
         try {
             if (force) {
-                entregaRepository.deleteAllByReadingId(id);
-                preguntaRepository.deleteAllByReadingId(id);
+                List<Entrega> entregas = entregaRepository.findByReadingId(id);
+                if (!entregas.isEmpty()) {
+                    entregaRepository.deleteAll(entregas);
+                }
             }
             readingRepository.deleteById(id);
             return ResponseEntity.noContent().build();
