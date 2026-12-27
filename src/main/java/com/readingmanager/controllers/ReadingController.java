@@ -8,6 +8,7 @@ import com.readingmanager.repositories.EntregaRepository;
 import com.readingmanager.repositories.PreguntaRepository;
 import com.readingmanager.repositories.ProfesorRepository;
 import com.readingmanager.repositories.ReadingRepository;
+import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -24,16 +25,19 @@ public class ReadingController {
     private final ProfesorRepository profesorRepository;
     private final EntregaRepository entregaRepository;
     private final PreguntaRepository preguntaRepository;
+    private final EntityManager entityManager;
 
     public ReadingController(
             ReadingRepository readingRepository,
             ProfesorRepository profesorRepository,
             EntregaRepository entregaRepository,
-            PreguntaRepository preguntaRepository) {
+            PreguntaRepository preguntaRepository,
+            EntityManager entityManager) {
         this.readingRepository = readingRepository;
         this.profesorRepository = profesorRepository;
         this.entregaRepository = entregaRepository;
         this.preguntaRepository = preguntaRepository;
+        this.entityManager = entityManager;
     }
 
     @GetMapping("/qr/{tokenQr}")
@@ -116,10 +120,21 @@ public class ReadingController {
             if (force) {
                 List<Entrega> entregas = entregaRepository.findByReadingId(id);
                 if (!entregas.isEmpty()) {
+                    List<Long> entregaIds = entregas.stream().map(Entrega::getId).toList();
+                    entityManager.createNativeQuery(
+                            "DELETE FROM respuesta_entrega WHERE entrega_id IN (:ids)")
+                            .setParameter("ids", entregaIds)
+                            .executeUpdate();
                     entregaRepository.deleteAll(entregas);
                 }
+
                 List<Pregunta> preguntas = preguntaRepository.findByReadingIdOrderByOrdenAsc(id);
                 if (!preguntas.isEmpty()) {
+                    List<Long> preguntaIds = preguntas.stream().map(Pregunta::getId).toList();
+                    entityManager.createNativeQuery(
+                            "DELETE FROM opcion_respuesta WHERE pregunta_id IN (:ids)")
+                            .setParameter("ids", preguntaIds)
+                            .executeUpdate();
                     preguntaRepository.deleteAll(preguntas);
                 }
             }
