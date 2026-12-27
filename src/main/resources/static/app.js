@@ -52,9 +52,11 @@ let coursesCache = [];
 let readingsCache = [];
 let readingCourseMap = JSON.parse(localStorage.getItem(READING_COURSE_MAP_KEY) || "{}");
 const expandedReadingIds = new Set();
+const expandedCourseIds = new Set();
 let qrStream = null;
 let qrRafId = null;
 
+// --- Rich text (Quill) ---
 const QUILL_TOOLBAR = [
   [{ header: [1, 2, 3, false] }],
   ["bold", "italic", "underline", "strike"],
@@ -121,6 +123,74 @@ function getExcerptHtml(html) {
   if (!clean) return "";
   return `<div class="rich-content rich-excerpt">${clean}</div>`;
 }
+
+// --- Image size toolbar ---
+let activeResizableImg = null;
+let resizeBarEl = null;
+
+function ensureResizeBar() {
+  if (resizeBarEl) return resizeBarEl;
+  resizeBarEl = document.createElement("div");
+  resizeBarEl.className = "img-resize-bar";
+  resizeBarEl.innerHTML = `
+    <span style="font-size:.82rem;font-weight:700;">Image size:</span>
+    <button type="button" class="btn-ghost" data-img-w="25%">25%</button>
+    <button type="button" class="btn-ghost" data-img-w="50%">50%</button>
+    <button type="button" class="btn-ghost" data-img-w="75%">75%</button>
+    <button type="button" class="btn-ghost" data-img-w="100%">100%</button>
+    <input type="number" id="img-px-input" min="60" max="1200" placeholder="px" />
+    <button type="button" class="btn-ghost" id="img-px-apply">Apply</button>
+    <button type="button" class="btn-ghost" id="img-bar-close">✕</button>
+  `;
+  document.body.appendChild(resizeBarEl);
+
+  const applyWidth = (widthValue) => {
+    if (!activeResizableImg) return;
+    activeResizableImg.style.width = widthValue;
+    activeResizableImg.style.height = "auto";
+    activeResizableImg.removeAttribute("height");
+    if (String(widthValue).endsWith("px")) {
+      activeResizableImg.setAttribute("width", String(parseInt(widthValue, 10)));
+    } else {
+      activeResizableImg.removeAttribute("width");
+    }
+  };
+
+  resizeBarEl.addEventListener("click", (e) => {
+    const preset = e.target.closest("[data-img-w]");
+    if (preset) {
+      applyWidth(preset.dataset.imgW);
+      return;
+    }
+    if (e.target.id === "img-px-apply") {
+      const px = Number(document.getElementById("img-px-input")?.value);
+      if (px >= 60) applyWidth(`${px}px`);
+      return;
+    }
+    if (e.target.id === "img-bar-close") {
+      activeResizableImg = null;
+      resizeBarEl.classList.remove("is-visible");
+    }
+  });
+
+  return resizeBarEl;
+}
+
+document.addEventListener("click", (e) => {
+  const img = e.target.closest(".ql-editor img, .rich-content img");
+  if (img) {
+    activeResizableImg = img;
+    const bar = ensureResizeBar();
+    const pxInput = document.getElementById("img-px-input");
+    if (pxInput) pxInput.value = String(Math.round(img.getBoundingClientRect().width || 300));
+    bar.classList.add("is-visible");
+    return;
+  }
+  if (resizeBarEl && !e.target.closest(".img-resize-bar")) {
+    activeResizableImg = null;
+    resizeBarEl.classList.remove("is-visible");
+  }
+});
 
 function escapeHtml(text) {
   return String(text ?? "")
@@ -191,6 +261,7 @@ copyQrBtn?.addEventListener("click", async () => {
   }
 });
 
+// --- QR scanner ---
 function parseCodeFromQr(rawText) {
   const txt = String(rawText || "").trim();
   if (!txt) return "";
@@ -289,8 +360,15 @@ courseQrFile?.addEventListener("change", (e) => {
   img.src = URL.createObjectURL(file);
 });
 
+// --- Courses ---
 function saveLocalCourses() {
   localStorage.setItem(COURSES_STORAGE_KEY, JSON.stringify(coursesCache));
+}
+
+function getReadingsForCourse(courseId) {
+  return readingsCache.filter(
+    (r) => String(r.cursoId ?? readingCourseMap[r.id] ?? "") === String(courseId)
+  );
 }
 
 function renderCourseSelects() {
@@ -325,19 +403,43 @@ function renderCourses() {
 
   coursesListEl.innerHTML = coursesCache
     .map((c) => {
-      const count = readingsCache.filter(
-        (r) => String(r.cursoId ?? readingCourseMap[r.id] ?? "") === String(c.id)
-      ).length;
+      const courseReadings = getReadingsForCourse(c.id);
+      const isOpen = expandedCourseIds.has(String(c.id));
+
+      const readingsHtml = courseReadings.length
+        ? courseReadings
+            .map(
+              (r) => `
+              <div class="course-reading-row">
+                <div>
+                  <strong>${escapeHtml(r.titulo || "Untitled")}</strong>
+                  <span class="badge" style="margin-left:8px;">${escapeHtml(r.estado || "DRAFT")}</span>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" class="btn-ghost" data-open-id="${escapeHtml(r.id)}">Open & questions</button>
+                  <button type="button" class="btn-ghost" data-edit-id="${escapeHtml(r.id)}">Edit</button>
+                  <button type="button" class="btn-ghost" data-qr-id="${escapeHtml(r.id)}">QR</button>
+                </div>
+              </div>
+            `
+            )
+            .join("")
+        : `<p class="empty">No readings assigned to this course yet.</p>`;
+
       return `
-        <article class="reading-item">
+        <article class="reading-item course-card ${isOpen ? "is-open" : ""}">
           <header>
             <h3>${escapeHtml(c.name)}</h3>
-            <span class="badge">${count} readings</span>
+            <span class="badge">${courseReadings.length} readings</span>
           </header>
           <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-ghost" data-course-toggle="${escapeHtml(c.id)}">${isOpen ? "Hide readings" : "Open readings"}</button>
             <button type="button" class="btn-ghost" data-course-qr="${escapeHtml(c.id)}">Group QR</button>
             <button type="button" class="btn-ghost" data-course-select="${escapeHtml(c.id)}">Use for new reading</button>
             <button type="button" class="btn-ghost btn-danger-ghost" data-course-delete="${escapeHtml(c.id)}">Delete</button>
+          </div>
+          <div class="course-readings-box">
+            ${readingsHtml}
           </div>
         </article>
       `;
@@ -410,6 +512,34 @@ courseForm?.addEventListener("submit", async (e) => {
 });
 
 coursesListEl?.addEventListener("click", async (e) => {
+  const toggleBtn = e.target.closest("[data-course-toggle]");
+  if (toggleBtn) {
+    const id = String(toggleBtn.dataset.courseToggle);
+    if (expandedCourseIds.has(id)) expandedCourseIds.delete(id);
+    else expandedCourseIds.add(id);
+    renderCourses();
+    return;
+  }
+
+  const openReadingBtn = e.target.closest("[data-open-id]");
+  if (openReadingBtn) {
+    openReadingModal(Number(openReadingBtn.dataset.openId));
+    return;
+  }
+
+  const editReadingBtn = e.target.closest("[data-edit-id]");
+  if (editReadingBtn) {
+    openEditReadingModal(Number(editReadingBtn.dataset.editId));
+    return;
+  }
+
+  const qrReadingBtn = e.target.closest("[data-qr-id]");
+  if (qrReadingBtn) {
+    const reading = readingsCache.find((r) => Number(r.id) === Number(qrReadingBtn.dataset.qrId));
+    if (reading) showQrForReading(reading);
+    return;
+  }
+
   const qrBtn = e.target.closest("[data-course-qr]");
   if (qrBtn) {
     const course = coursesCache.find((c) => String(c.id) === String(qrBtn.dataset.courseQr));
@@ -441,6 +571,7 @@ coursesListEl?.addEventListener("click", async (e) => {
     }
 
     coursesCache = coursesCache.filter((c) => String(c.id) !== id);
+    expandedCourseIds.delete(id);
     saveLocalCourses();
 
     Object.keys(readingCourseMap).forEach((rId) => {
@@ -459,6 +590,7 @@ coursesListEl?.addEventListener("click", async (e) => {
 
 filterCourseSelect?.addEventListener("change", renderReadingsList);
 
+// --- Questions builder (new reading) ---
 function addPreguntaCard(ordenInicial = null) {
   if (!preguntasBuilder) return;
   const index = preguntasBuilder.children.length + 1;
@@ -547,6 +679,7 @@ function renumerarPreguntas() {
 
 btnAddPregunta?.addEventListener("click", () => addPreguntaCard());
 
+// --- Sparklines & Charts ---
 function updateSparklines() {
   const total = Number(kpiTotal?.textContent || 0);
   const published = Number(kpiPublished?.textContent || 0);
@@ -668,9 +801,7 @@ function drawCoursesDonut() {
 
   const counts = coursesCache.map((c) => ({
     name: c.name,
-    count: readingsCache.filter(
-      (r) => String(r.cursoId ?? readingCourseMap[r.id] ?? "") === String(c.id)
-    ).length,
+    count: getReadingsForCourse(c.id).length,
   }));
   const total = counts.reduce((acc, x) => acc + x.count, 0);
 
@@ -719,6 +850,7 @@ function drawCoursesDonut() {
 window.drawActivityChart = drawActivityChart;
 window.drawCoursesDonut = drawCoursesDonut;
 
+// --- Readings ---
 function renderReadingsList() {
   if (!listEl) return;
   const selectedCourse = filterCourseSelect?.value || "";
@@ -755,7 +887,7 @@ function renderReadingsList() {
         </div>
         <div style="margin-top: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
           <button type="button" class="btn-ghost" data-toggle-id="${escapeHtml(r.id)}">${isOpen ? "Collapse" : "Expand"}</button>
-          <button type="button" class="btn-ghost" data-open-id="${escapeHtml(r.id)}">Open</button>
+          <button type="button" class="btn-ghost" data-open-id="${escapeHtml(r.id)}">Open & questions</button>
           <button type="button" class="btn-ghost" data-edit-id="${escapeHtml(r.id)}">Edit</button>
           <button type="button" class="btn-ghost" data-qr-id="${escapeHtml(r.id)}">Show QR</button>
           <button type="button" class="btn-ghost btn-danger-ghost" data-delete-id="${escapeHtml(r.id)}">Delete</button>
@@ -805,7 +937,7 @@ function openEditReadingModal(readingId) {
             <input type="text" id="er-titulo" required />
           </div>
           <div class="field full">
-            <label for="er-editor">Text</label>
+            <label for="er-editor">Text (click any image to resize)</label>
             <div id="er-editor" class="rich-editor"></div>
           </div>
           <div class="field full" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
@@ -889,11 +1021,13 @@ async function deleteReadingById(readingId) {
   if (!window.confirm(`Delete reading "${reading.titulo || "Untitled"}"?`)) return;
 
   try {
-    const res = await fetch(`/api/readings/${readingId}`, { method: "DELETE" });
+    let res = await fetch(`/api/readings/${readingId}`, { method: "DELETE" });
     if (res.status === 409) {
-      const msg = await res.text();
-      alert(msg || "Cannot delete this reading because it still has questions or submissions.");
-      return;
+      const forceOk = window.confirm(
+        "This reading already has submissions. Delete it anyway along with its submissions?"
+      );
+      if (!forceOk) return;
+      res = await fetch(`/api/readings/${readingId}?force=true`, { method: "DELETE" });
     }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
@@ -909,6 +1043,233 @@ async function deleteReadingById(readingId) {
   } catch (err) {
     alert(`Could not delete reading: ${err.message}`);
   }
+}
+
+// --- Open reading + Edit published questions ---
+function renderEditableQuestions(readingId, preguntas) {
+  const cont = document.getElementById("rm-modal-preguntas");
+  if (!cont) return;
+
+  const cardsHtml = preguntas
+    .map((p, idx) => {
+      const ops = Array.isArray(p.opciones) ? p.opciones : [];
+      const rowsHtml = ops
+        .map((o, oIdx) => {
+          const ok = Boolean(o.esCorrecta ?? o.correcta);
+          return `
+            <div class="rm-op-row" style="display:flex;gap:8px;margin-bottom:6px;align-items:center;">
+              <input type="hidden" class="rm-op-id" value="${escapeHtml(o.id ?? "")}" />
+              <input type="text" class="rm-op-text" value="${escapeHtml(o.texto || "")}" placeholder="Option ${oIdx + 1}" style="flex:1;" />
+              <label style="display:flex;align-items:center;gap:4px;font-size:.82rem;">
+                <input type="checkbox" class="rm-op-ok" ${ok ? "checked" : ""} /> Correct
+              </label>
+              <button type="button" class="btn-ghost rm-op-del" style="padding:4px 8px;">✕</button>
+            </div>
+          `;
+        })
+        .join("");
+
+      return `
+        <article class="reading-item rm-q-card" data-q-id="${escapeHtml(p.id ?? "")}" style="margin-bottom:12px;">
+          <header style="margin-bottom:8px;">
+            <strong>Question ${idx + 1}</strong>
+            <button type="button" class="btn-ghost btn-danger-ghost rm-q-del">Delete question</button>
+          </header>
+          <div class="form-grid">
+            <div class="field">
+              <label>Type</label>
+              <select class="rm-q-tipo">
+                <option value="TEST" ${(p.tipo || "TEST") === "TEST" ? "selected" : ""}>TEST</option>
+                <option value="ABIERTA" ${(p.tipo || "") === "ABIERTA" ? "selected" : ""}>ABIERTA</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Points</label>
+              <input type="number" class="rm-q-puntos" min="0" step="0.5" value="${escapeHtml(p.puntos ?? 1)}" />
+            </div>
+            <div class="field full">
+              <label>Prompt</label>
+              <input type="text" class="rm-q-enunciado" value="${escapeHtml(p.enunciado || "")}" />
+            </div>
+            <div class="field full rm-q-ops-wrap" style="${(p.tipo || "TEST") === "ABIERTA" ? "display:none;" : ""}">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <label>Options</label>
+                <button type="button" class="btn-ghost rm-op-add" style="padding:4px 10px;">+ Option</button>
+              </div>
+              <div class="rm-q-ops">${rowsHtml}</div>
+            </div>
+          </div>
+        </article>
+      `;
+    })
+    .join("");
+
+  cont.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+      <h3 style="margin:0;">Questions</h3>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button type="button" id="rm-add-q" class="btn-ghost">+ Add question</button>
+        <button type="button" id="rm-save-q" class="btn-primary">Save questions</button>
+      </div>
+    </div>
+    <p id="rm-q-msg" class="msg" style="margin-bottom:10px;"></p>
+    <div id="rm-q-list">${cardsHtml || `<p class="empty">No questions yet.</p>`}</div>
+  `;
+
+  const qList = document.getElementById("rm-q-list");
+
+  qList.addEventListener("click", (e) => {
+    if (e.target.closest(".rm-q-del")) {
+      e.target.closest(".rm-q-card")?.remove();
+    }
+    if (e.target.closest(".rm-op-del")) {
+      e.target.closest(".rm-op-row")?.remove();
+    }
+    const addOpBtn = e.target.closest(".rm-op-add");
+    if (addOpBtn) {
+      const opsBox = addOpBtn.closest(".rm-q-ops-wrap")?.querySelector(".rm-q-ops");
+      const row = document.createElement("div");
+      row.className = "rm-op-row";
+      row.style.cssText = "display:flex;gap:8px;margin-bottom:6px;align-items:center;";
+      row.innerHTML = `
+        <input type="hidden" class="rm-op-id" value="" />
+        <input type="text" class="rm-op-text" placeholder="New option" style="flex:1;" />
+        <label style="display:flex;align-items:center;gap:4px;font-size:.82rem;">
+          <input type="checkbox" class="rm-op-ok" /> Correct
+        </label>
+        <button type="button" class="btn-ghost rm-op-del" style="padding:4px 8px;">✕</button>
+      `;
+      opsBox?.appendChild(row);
+    }
+  });
+
+  qList.addEventListener("change", (e) => {
+    if (e.target.classList.contains("rm-q-tipo")) {
+      const opsWrap = e.target.closest(".rm-q-card")?.querySelector(".rm-q-ops-wrap");
+      if (opsWrap) opsWrap.style.display = e.target.value === "ABIERTA" ? "none" : "";
+    }
+  });
+
+  document.getElementById("rm-add-q")?.addEventListener("click", () => {
+    const emptyEl = qList.querySelector(".empty");
+    if (emptyEl) emptyEl.remove();
+    const card = document.createElement("article");
+    card.className = "reading-item rm-q-card";
+    card.dataset.qId = "";
+    card.style.marginBottom = "12px";
+    card.innerHTML = `
+      <header style="margin-bottom:8px;">
+        <strong>New question</strong>
+        <button type="button" class="btn-ghost btn-danger-ghost rm-q-del">Delete question</button>
+      </header>
+      <div class="form-grid">
+        <div class="field">
+          <label>Type</label>
+          <select class="rm-q-tipo">
+            <option value="TEST">TEST</option>
+            <option value="ABIERTA">ABIERTA</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Points</label>
+          <input type="number" class="rm-q-puntos" min="0" step="0.5" value="1" />
+        </div>
+        <div class="field full">
+          <label>Prompt</label>
+          <input type="text" class="rm-q-enunciado" placeholder="Question prompt" />
+        </div>
+        <div class="field full rm-q-ops-wrap">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <label>Options</label>
+            <button type="button" class="btn-ghost rm-op-add" style="padding:4px 10px;">+ Option</button>
+          </div>
+          <div class="rm-q-ops">
+            <div class="rm-op-row" style="display:flex;gap:8px;margin-bottom:6px;align-items:center;">
+              <input type="hidden" class="rm-op-id" value="" />
+              <input type="text" class="rm-op-text" placeholder="Option 1" style="flex:1;" />
+              <label style="display:flex;align-items:center;gap:4px;font-size:.82rem;">
+                <input type="checkbox" class="rm-op-ok" checked /> Correct
+              </label>
+              <button type="button" class="btn-ghost rm-op-del" style="padding:4px 8px;">✕</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    qList.appendChild(card);
+  });
+
+  document.getElementById("rm-save-q")?.addEventListener("click", async () => {
+    const msgEl = document.getElementById("rm-q-msg");
+    msgEl.textContent = "Saving questions...";
+    msgEl.className = "msg";
+
+    const cards = [...qList.querySelectorAll(".rm-q-card")];
+    const keptIds = new Set();
+
+    try {
+      for (let i = 0; i < cards.length; i++) {
+        const card = cards[i];
+        const qId = card.dataset.qId;
+        const tipo = card.querySelector(".rm-q-tipo").value;
+        const puntos = Number(card.querySelector(".rm-q-puntos").value || 1);
+        const enunciado = card.querySelector(".rm-q-enunciado").value.trim();
+        if (!enunciado) continue;
+
+        const opciones =
+          tipo === "ABIERTA"
+            ? []
+            : [...card.querySelectorAll(".rm-op-row")]
+                .map((row) => {
+                  const texto = row.querySelector(".rm-op-text").value.trim();
+                  const isOk = Boolean(row.querySelector(".rm-op-ok").checked);
+                  const opId = row.querySelector(".rm-op-id").value;
+                  return { id: opId || undefined, texto, correcta: isOk, esCorrecta: isOk };
+                })
+                .filter((o) => o.texto.length > 0);
+
+        const payload = { orden: i + 1, enunciado, tipo, puntos, opciones };
+
+        if (qId) {
+          keptIds.add(String(qId));
+          const putRes = await fetch(`/api/readings/${readingId}/preguntas/${qId}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          if (!putRes.ok) {
+            await fetch(`/api/preguntas/${qId}`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            });
+          }
+        } else {
+          const postRes = await fetch(`/api/readings/${readingId}/preguntas`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          if (!postRes.ok) throw new Error(`HTTP ${postRes.status}`);
+        }
+      }
+
+      for (const oldQ of preguntas) {
+        if (oldQ.id && !keptIds.has(String(oldQ.id))) {
+          await fetch(`/api/readings/${readingId}/preguntas/${oldQ.id}`, { method: "DELETE" }).catch(
+            () => fetch(`/api/preguntas/${oldQ.id}`, { method: "DELETE" })
+          );
+        }
+      }
+
+      msgEl.textContent = "Questions saved";
+      msgEl.className = "msg ok";
+      await openReadingModal(readingId);
+    } catch (err) {
+      msgEl.textContent = `Could not save questions: ${err.message}`;
+      msgEl.className = "msg err";
+    }
+  });
 }
 
 async function openReadingModal(readingId) {
@@ -930,12 +1291,12 @@ async function openReadingModal(readingId) {
     modal.style.cssText =
       "position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9999;";
     modal.innerHTML = `
-      <div style="background:#fff;color:#111827;max-width:740px;width:100%;max-height:85vh;overflow:auto;border-radius:12px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.25);">
+      <div style="background:#fff;color:#111827;max-width:780px;width:100%;max-height:88vh;overflow:auto;border-radius:16px;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.25);">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;">
           <h2 id="rm-modal-title" style="margin:0;"></h2>
           <button type="button" id="rm-modal-close" class="btn-ghost">Close</button>
         </div>
-        <div id="rm-modal-text" class="rich-content" style="margin-bottom:16px;"></div>
+        <div id="rm-modal-text" class="rich-content" style="margin-bottom:18px;"></div>
         <div id="rm-modal-preguntas"></div>
       </div>
     `;
@@ -948,28 +1309,7 @@ async function openReadingModal(readingId) {
   document.getElementById("rm-modal-title").textContent = reading.titulo || "Reading";
   document.getElementById("rm-modal-text").innerHTML = sanitizeRichHtml(reading.textoIngles || "");
 
-  const cont = document.getElementById("rm-modal-preguntas");
-  if (!preguntas.length) {
-    cont.innerHTML = `<p class="empty">No questions saved for this reading.</p>`;
-  } else {
-    cont.innerHTML = preguntas
-      .map((p, i) => {
-        const ops = (p.opciones || [])
-          .map((o) => {
-            const ok = Boolean(o.esCorrecta ?? o.correcta);
-            return `<li style="margin:4px 0;">${escapeHtml(o.texto)} ${ok ? "<strong>(Correct)</strong>" : ""}</li>`;
-          })
-          .join("");
-        return `
-          <article class="reading-item" style="margin-bottom:10px;">
-            <header><strong>${i + 1}. ${escapeHtml(p.enunciado)}</strong> <span class="badge">${escapeHtml(p.tipo || "TEST")}</span></header>
-            ${ops ? `<ul style="margin:8px 0 0 18px;">${ops}</ul>` : ""}
-          </article>
-        `;
-      })
-      .join("");
-  }
-
+  renderEditableQuestions(reading.id, Array.isArray(preguntas) ? preguntas : []);
   modal.style.display = "flex";
 }
 
@@ -1123,6 +1463,7 @@ refreshBtn?.addEventListener("click", async () => {
   await loadReadings();
 });
 
+// --- Submissions ---
 async function deleteEntregaById(entregaId) {
   if (!window.confirm("Delete this submission and its answers?")) return;
   try {
